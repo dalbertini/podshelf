@@ -2,7 +2,7 @@
 {% block content %}
 <div class="login-box">
   <h1>Administration</h1>
-  <form method="post" class="stack">
+  <form method="post" action="{{ url_for('admin_login') }}" class="stack">
     <input type="password" name="password" placeholder="Mot de passe" autofocus>
     <button class="primary" type="submit">Se connecter</button>
   </form>

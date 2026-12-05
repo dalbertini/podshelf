@@ -122,7 +122,7 @@ async function navigate(url, push = true) {
       const match = doc.querySelector(`.sidebar nav a[href="${a.getAttribute("href")}"]`);
       if (match) a.className = match.className;
     });
-    if (push) history.pushState({}, "", url);
+    if (push) history.pushState({}, "", res.url);  // URL reelle (suit les redirections)
     window.scrollTo({ top: 0 });
     initPage();
   } catch {
