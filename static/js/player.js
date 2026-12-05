@@ -161,9 +161,10 @@ function updateBulkSelection() {
   const ids = bulkCheckedIds();
   const go = document.getElementById("bulk-go");
   const count = document.getElementById("bulk-count");
-  if (go && !bar.dataset.busy) {
-    go.hidden = ids.length === 0;
-    count.textContent = ids.length;
+  if (!bar.dataset.busy) {
+    bar.hidden = ids.length === 0;   // la barre ET son bouton apparaissent des la 1re case
+    if (go) go.hidden = false;
+    if (count) count.textContent = ids.length;
   }
   const all = document.getElementById("bulk-select-all");
   if (all) all.checked = boxes.length > 0 && ids.length === boxes.length;
