@@ -55,6 +55,7 @@ h2 { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
 .card {
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
   overflow: hidden; transition: transform .15s, box-shadow .15s; cursor: pointer; display: block;
+  position: relative;
 }
 .card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.08); }
 .card img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
@@ -175,3 +176,34 @@ select {
 .src-badge.local { color: #3aa475; }
 /* bouton auto-download */
 button.on { color: #3aa475; border-color: #3aa47544; font-weight: 600; }
+
+/* ------------------------------------------------ telechargement en masse */
+.bulk-check {
+  position: absolute; top: 10px; right: 10px; z-index: 5;
+  width: 26px; height: 26px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.bulk-check:hover { border-color: var(--accent); }
+.bulk-check input {
+  width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer;
+  margin: 0;
+}
+#bulk-bar {
+  position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
+  z-index: 95; max-width: 92vw;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .28);
+  padding: 12px 18px; display: flex; align-items: center; gap: 18px;
+}
+#bulk-bar[hidden] { display: none; }
+#bulk-bar button {
+  background: var(--accent); color: #fff; border: 0; border-radius: 10px;
+  padding: 9px 16px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+#bulk-bar button:hover { filter: brightness(1.08); }
+#bulk-bar button:disabled { opacity: .6; cursor: wait; }
+#bulk-text { font-size: .95em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

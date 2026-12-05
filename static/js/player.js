@@ -144,6 +144,97 @@ document.addEventListener("click", (e) => {
 
 window.addEventListener("popstate", () => navigate(location.pathname + location.search, false));
 
+/* ------------------------------------------------------------------ */
+/* Telechargement hors ligne en masse (page Podcasts, admin).          */
+/* ------------------------------------------------------------------ */
+let bulkPollTimer = null;
+
+function bulkCheckedIds() {
+  return [...document.querySelectorAll(".bulk-check-input:checked")]
+    .map(c => c.getAttribute("data-pod"));
+}
+
+function updateBulkSelection() {
+  const bar = document.getElementById("bulk-bar");
+  if (!bar) return;
+  const ids = bulkCheckedIds();
+  const go = document.getElementById("bulk-go");
+  const count = document.getElementById("bulk-count");
+  if (go && !bar.dataset.busy) {
+    go.hidden = ids.length === 0;
+    count.textContent = ids.length;
+  }
+}
+
+function showBulkProgress(st) {
+  const bar = document.getElementById("bulk-bar");
+  if (!bar) return;
+  bar.dataset.busy = "1";
+  bar.hidden = false;
+  const txt = document.getElementById("bulk-text");
+  const go = document.getElementById("bulk-go");
+  if (go) go.hidden = true;
+  if (st.running) {
+    txt.textContent = `⬇ ${st.current || "…"} — ${st.done_eps}/${st.total_eps} épisodes`
+      + (st.errors ? ` (${st.errors} échecs)` : "");
+  } else {
+    txt.textContent = `✓ Terminé : ${st.done_eps} épisode(s) téléchargés`
+      + (st.errors ? `, ${st.errors} échecs` : "");
+  }
+}
+
+function pollBulkStatus() {
+  clearInterval(bulkPollTimer);
+  bulkPollTimer = setInterval(async () => {
+    const bar = document.getElementById("bulk-bar");
+    if (!bar) { clearInterval(bulkPollTimer); return; }  // page quittee
+    let st;
+    try {
+      st = await (await fetch("/api/bulk-status")).json();
+    } catch { return; }
+    showBulkProgress(st);
+    if (!st.running) {
+      clearInterval(bulkPollTimer);
+      bulkPollTimer = null;
+      delete bar.dataset.busy;
+      setTimeout(() => {
+        const b = document.getElementById("bulk-bar");
+        if (b) { b.hidden = true; navigate(location.pathname); }  // rafraichit les badges
+      }, 2500);
+    }
+  }, 1000);
+}
+
+document.addEventListener("click", (e) => {
+  // clic sur la case : ne pas naviguer vers la fiche du podcast
+  const label = e.target.closest(".bulk-check");
+  if (label) {
+    e.preventDefault(); e.stopPropagation();
+    const box = label.querySelector("input");
+    if (box) { box.checked = !box.checked; updateBulkSelection(); }
+    return;
+  }
+  // bouton flottant : lance le telechargement en masse
+  const go = e.target.closest("#bulk-go");
+  if (go) {
+    go.disabled = true;
+    fetch("/api/bulk-download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ podcast_ids: bulkCheckedIds() }),
+    }).then(r => r.json()).then(res => {
+      go.disabled = false;
+      if (res.ok) { pollBulkStatus(); }
+      else { alert(res.error || "Echec du lancement."); updateBulkSelection(); }
+    }).catch(() => { go.disabled = false; });
+  }
+});
+
+document.addEventListener("change", (e) => {
+  if (e.target.classList && e.target.classList.contains("bulk-check-input"))
+    updateBulkSelection();
+});
+
 /* Les formulaires GET (recherche) passent aussi par la navigation douce */
 document.addEventListener("submit", (e) => {
   const form = e.target;
@@ -157,7 +248,14 @@ document.addEventListener("submit", (e) => {
 });
 
 /* Liaisons propres a la page courante (re-executees apres chaque navigation) */
-function initPage() {
+async function initPage() {
+  const bar = document.getElementById("bulk-bar");
+  if (bar && bar.dataset.admin === "1") {
+    try {
+      const st = await (await fetch("/api/bulk-status")).json();
+      if (st.running) { showBulkProgress(st); pollBulkStatus(); }
+    } catch {}
+  }
   const gridBtn = document.getElementById("view-grid");
   const listBtn = document.getElementById("view-list");
   if (gridBtn && listBtn) {
