@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.0] - 2026-12-05
+
+Minuteur de sommeil, statistiques et pied de page.
+
+### Ajouté
+- **Minuteur de sommeil** 🌙 : bouton lune dans le lecteur, choix 20/30/60 min, décompte affiché sur le bouton, pause automatique à l'échéance (😴), un clic annule.
+- **Page Statistiques** : temps d'écoute cumulé et du mois, épisodes terminés/en cours, podcasts actifs et archivés, épisodes hors ligne et place disque occupée, top 5 des podcasts les plus écoutés.
+- **Pied de panneau latéral** discret : nom de l'auteur, lien GitHub, « Propulsé par Mistral ».
+- **Versionnement des fichiers statiques** (`?v=`) : le navigateur recharge automatiquement JS et CSS à chaque mise à jour de l'application.
+
 ## [1.1.0] - 2026-12-05
 
 Téléchargement en masse et corrections de la navigation.
