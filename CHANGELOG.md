@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.0] - 2026-12-05
+
+File d'écoute et navigation entre pistes.
+
+### Ajouté
+- **File d'écoute** : bouton ➕ sur chaque épisode (toutes les listes, fiche podcast, fiche épisode), page « File » dans le menu avec compteur en direct, réordonnancement ▲▼, retrait, et **enchaînement automatique** en fin d'épisode.
+- **⏮ / ⏭ piste précédente / suivante** dans le lecteur : « suivant » privilégie la file d'écoute, sinon l'épisode suivant du même podcast ; « précédent » revient à l'épisode précédent du podcast.
+- **Numéro de version** affiché discrètement en bas du panneau latéral (défini par `PODSHELF_VERSION` dans `app.py`).
+
 ## [1.2.0] - 2026-12-05
 
 Minuteur de sommeil, statistiques et pied de page.

@@ -20,6 +20,7 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "changeme")
 LOCAL_AUDIO_ROOT = os.environ.get("PODCAST_AUDIO_ROOT", "")  # ex: /mnt/nas/podcasts
 
 app = Flask(__name__)
+PODSHELF_VERSION = "1.3.0"
 app.secret_key = os.environ.get("SECRET_KEY", uuid.uuid4().hex)
 
 
@@ -280,6 +281,11 @@ def base_query_stats():
     return db().execute(
         "SELECT COUNT(*) AS n FROM episodes WHERE status='finished'"
     ).fetchone()["n"]
+
+
+@app.context_processor
+def inject_version():
+    return {"podshelf_version": PODSHELF_VERSION}
 
 
 @app.context_processor
