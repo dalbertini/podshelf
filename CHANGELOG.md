@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0] - 2026-12-05
+
+Téléchargement en masse et corrections de la navigation.
+
+### Ajouté
+- **Téléchargement hors ligne en masse** : sur la fiche d'un podcast, case à cocher par épisode, « Tout sélectionner », barre flottante « Télécharger N épisode(s) hors ligne ». Téléchargement en tâche de fond (serveur), progression en direct (épisode en cours, X/Y, échecs), rafraîchissement automatique de la liste à la fin. Les épisodes déjà téléchargés ne sont pas re-téléchargés.
+- Barre d'état visible même en naviguant ailleurs pendant un téléchargement.
+
+### Corrigé
+- **405 Method Not Allowed à la connexion admin** : le formulaire de connexion vise désormais explicitement `/admin/login` ; la navigation sans rechargement met la barre d'adresse à jour avec l'URL réelle après redirections.
+- **Barre de téléchargement invisible** : elle apparaît désormais dès la première case cochée.
+
 ## [1.0.0] - 2026-12-05
 
 Première version publique complète.
