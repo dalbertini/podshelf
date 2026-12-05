@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title or 'Podshelf' }} · Podshelf</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2">
 </head>
 <body>
 <aside class="sidebar">
@@ -68,6 +68,6 @@
 
 <audio id="audio" preload="none"></audio>
 <script>window.EPISODE_URL = "{{ url_for('home') }}";</script>
-<script src="{{ url_for('static', filename='js/player.js') }}"></script>
+<script src="{{ url_for('static', filename='js/player.js') }}?v=3"></script>
 </body>
 </html>
