@@ -97,9 +97,13 @@ Volumes :
 - [x] Statuts de lecture et notes personnelles
 - [x] Téléchargement hors ligne (manuel et automatique)
 - [x] Déploiement Docker pour NAS
+- [x] Téléchargement en masse depuis la liste des épisodes
+- [x] Minuteur de sommeil
+- [x] Statistiques d'écoute
+- [x] File d'écoute avec enchaînement automatique et pistes ⏮/⏭
+- [ ] **PWA** : installer Podshelf comme application mobile sans passer par un store
 - [ ] Scanner de dossier : associer une bibliothèque MP3 existante aux épisodes
-- [ ] Import OPML en masse
-- [ ] File « À écouter ensuite » avec lecture enchaînée
+- [ ] Import OPML en masse (avec écran de sélection)
 - [ ] Synchronisation multi-appareils des positions de lecture
 
 ## 🤝 Contribuer
