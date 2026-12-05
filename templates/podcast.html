@@ -9,9 +9,19 @@
     <span class="muted">Dernier import : {{ podcast.last_import[:10] or 'jamais' }}</span>
   </div>
 </header>
+{% if session.get('admin') %}
+<div class="ep-select-all">
+  <label><input type="checkbox" id="bulk-select-all"> Tout sélectionner pour le hors ligne</label>
+</div>
+{% endif %}
 <ul class="episode-list">
 {% for ep in episodes %}
   <li onclick="playEpisode({{ ep.id }})">
+    {% if session.get('admin') %}
+    <label class="bulk-check" title="Sélectionner pour le hors ligne" onclick="event.stopPropagation()">
+      <input type="checkbox" class="bulk-check-input" data-ep="{{ ep.id }}" {% if ep.local_path %}disabled title="Déjà téléchargé"{% endif %}>
+    </label>
+    {% endif %}
     <img class="thumb" src="{{ podcast.image or url_for('static', filename='img/blank.svg') }}" alt="">
     <div class="ep-main">
       <a class="ep-title" href="{{ url_for('episode', ep_id=ep.id) }}" onclick="event.stopPropagation()">{{ ep.title }}</a>
@@ -23,4 +33,10 @@
   </li>
 {% endfor %}
 </ul>
+{% if session.get('admin') %}
+<div id="bulk-bar" data-admin="1" hidden>
+  <span id="bulk-text"></span>
+  <button id="bulk-go" hidden>⬇&nbsp;Télécharger <span id="bulk-count">0</span> épisode(s) hors ligne</button>
+</div>
+{% endif %}
 {% endblock %}

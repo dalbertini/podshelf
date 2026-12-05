@@ -8,11 +8,6 @@
 <div class="cards" id="pod-grid">
 {% for pod in podcasts %}
   <a class="card pod-card {{ 'archived' if pod.status == 'archived' }}" href="{{ url_for('podcast', pod_id=pod.id) }}">
-    {% if session.get('admin') %}
-    <label class="bulk-check" title="Sélectionner pour le hors ligne">
-      <input type="checkbox" class="bulk-check-input" data-pod="{{ pod.id }}">
-    </label>
-    {% endif %}
     <img src="{{ pod.image or url_for('static', filename='img/blank.svg') }}" alt="">
     <div class="card-body">
       <div class="card-title">{{ pod.title }}</div>
@@ -26,10 +21,4 @@
   <p class="muted empty">Aucun podcast. <a href="{{ url_for('admin') }}">Importez un flux RSS</a>.</p>
 {% endfor %}
 </div>
-{% if session.get('admin') %}
-<div id="bulk-bar" data-admin="1" hidden>
-  <span id="bulk-text"></span>
-  <button id="bulk-go" hidden>⬇&nbsp;Télécharger <span id="bulk-count">0</span> podcast(s) hors ligne</button>
-</div>
-{% endif %}
 {% endblock %}

@@ -151,12 +151,13 @@ let bulkPollTimer = null;
 
 function bulkCheckedIds() {
   return [...document.querySelectorAll(".bulk-check-input:checked")]
-    .map(c => c.getAttribute("data-pod"));
+    .map(c => c.getAttribute("data-ep"));
 }
 
 function updateBulkSelection() {
   const bar = document.getElementById("bulk-bar");
   if (!bar) return;
+  const boxes = [...document.querySelectorAll(".bulk-check-input:not(:disabled)")];
   const ids = bulkCheckedIds();
   const go = document.getElementById("bulk-go");
   const count = document.getElementById("bulk-count");
@@ -164,6 +165,8 @@ function updateBulkSelection() {
     go.hidden = ids.length === 0;
     count.textContent = ids.length;
   }
+  const all = document.getElementById("bulk-select-all");
+  if (all) all.checked = boxes.length > 0 && ids.length === boxes.length;
 }
 
 function showBulkProgress(st) {
@@ -206,14 +209,7 @@ function pollBulkStatus() {
 }
 
 document.addEventListener("click", (e) => {
-  // clic sur la case : ne pas naviguer vers la fiche du podcast
-  const label = e.target.closest(".bulk-check");
-  if (label) {
-    e.preventDefault(); e.stopPropagation();
-    const box = label.querySelector("input");
-    if (box) { box.checked = !box.checked; updateBulkSelection(); }
-    return;
-  }
+  // (les cases portent un stopPropagation inline : le clic n'atteint jamais la ligne)
   // bouton flottant : lance le telechargement en masse
   const go = e.target.closest("#bulk-go");
   if (go) {
@@ -221,7 +217,7 @@ document.addEventListener("click", (e) => {
     fetch("/api/bulk-download", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ podcast_ids: bulkCheckedIds() }),
+      body: JSON.stringify({ episode_ids: bulkCheckedIds() }),
     }).then(r => r.json()).then(res => {
       go.disabled = false;
       if (res.ok) { pollBulkStatus(); }
@@ -233,6 +229,12 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.classList && e.target.classList.contains("bulk-check-input"))
     updateBulkSelection();
+  if (e.target.id === "bulk-select-all") {
+    document.querySelectorAll(".bulk-check-input:not(:disabled)").forEach(c => {
+      c.checked = e.target.checked;
+    });
+    updateBulkSelection();
+  }
 });
 
 /* Les formulaires GET (recherche) passent aussi par la navigation douce */

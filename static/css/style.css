@@ -178,9 +178,10 @@ select {
 button.on { color: #3aa475; border-color: #3aa47544; font-weight: 600; }
 
 /* ------------------------------------------------ telechargement en masse */
-.bulk-check {
-  position: absolute; top: 10px; right: 10px; z-index: 5;
-  width: 26px; height: 26px; cursor: pointer;
+.ep-select-all { margin: 0 0 10px 6px; opacity: .85; }
+.ep-select-all input { accent-color: var(--accent); margin-right: 6px; }
+.episode-list .bulk-check {
+  flex: 0 0 auto; width: 26px; height: 26px; cursor: pointer; margin-right: 2px;
   display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--bg) 55%, transparent);
   border: 1px solid var(--border); border-radius: 8px;

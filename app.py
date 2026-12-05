@@ -466,53 +466,34 @@ def admin_auto_download(pod_id):
 BULK_LOCK = threading.Lock()
 BULK_STATUS = {
     "running": False, "done_eps": 0, "total_eps": 0,
-    "current": "", "podcasts_done": 0, "podcasts_total": 0, "errors": 0,
+    "current": "", "errors": 0,
 }
 
 
-def _bulk_worker(pod_ids):
-    """Active l'auto-telechargement des podcasts et recupere tous leurs
-    episodes en tache de fond. Progression consultee via /api/bulk-status."""
+def _bulk_worker(ep_ids):
+    """Telecharge une liste d'episodes en tache de fond.
+    Progression consultee via /api/bulk-status."""
     with app.app_context():
-        for pid in pod_ids:
-            conn = db()
-            conn.execute("UPDATE podcasts SET auto_download=1 WHERE id=?", (pid,))
-            conn.commit()
+        conn = db()
+        titles = {r["id"]: r["title"] for r in conn.execute(
+            "SELECT id, title FROM episodes WHERE id IN (%s)"
+            % ",".join("?" * len(ep_ids)), ep_ids)}
         with BULK_LOCK:
-            BULK_STATUS.update(running=True, done_eps=0, total_eps=0,
-                               current="", podcasts_done=0,
-                               podcasts_total=len(pod_ids), errors=0)
-        total = 0
-        for pid in pod_ids:
-            conn = db()
-            eps = conn.execute(
-                "SELECT id FROM episodes WHERE podcast_id=?"
-                " AND (local_path IS NULL OR local_path='')", (pid,)).fetchall()
-            total += len(eps)
-        with BULK_LOCK:
-            BULK_STATUS["total_eps"] = total
-        for pid in pod_ids:
-            conn = db()
-            pod = conn.execute(
-                "SELECT title FROM podcasts WHERE id=?", (pid,)).fetchone()
-            eps = conn.execute(
-                "SELECT id FROM episodes WHERE podcast_id=?"
-                " AND (local_path IS NULL OR local_path='')", (pid,)).fetchall()
-            for ep in eps:
-                with BULK_LOCK:
-                    BULK_STATUS["current"] = pod["title"] if pod else ""
-                try:
-                    ok, _msg = download_episode(ep["id"])
-                    if not ok:
-                        with BULK_LOCK:
-                            BULK_STATUS["errors"] += 1
-                except Exception:  # noqa: BLE001 - meilleur effort
+            BULK_STATUS.update(running=True, done_eps=0,
+                               total_eps=len(ep_ids), current="", errors=0)
+        for eid in ep_ids:
+            with BULK_LOCK:
+                BULK_STATUS["current"] = titles.get(eid, "")
+            try:
+                ok, _msg = download_episode(eid)
+                if not ok:
                     with BULK_LOCK:
                         BULK_STATUS["errors"] += 1
+            except Exception:  # noqa: BLE001 - meilleur effort
                 with BULK_LOCK:
-                    BULK_STATUS["done_eps"] += 1
+                    BULK_STATUS["errors"] += 1
             with BULK_LOCK:
-                BULK_STATUS["podcasts_done"] += 1
+                BULK_STATUS["done_eps"] += 1
         with BULK_LOCK:
             BULK_STATUS["running"] = False
             BULK_STATUS["current"] = ""
@@ -525,9 +506,9 @@ def api_bulk_download():
         return jsonify(ok=False,
                        error="PODCAST_AUDIO_ROOT n'est pas configure."), 400
     ids = [int(i) for i in (request.get_json(silent=True) or {})
-           .get("podcast_ids", [])]
+           .get("episode_ids", [])]
     if not ids:
-        return jsonify(ok=False, error="Aucun podcast selectionne."), 400
+        return jsonify(ok=False, error="Aucun episode selectionne."), 400
     with BULK_LOCK:
         if BULK_STATUS["running"]:
             return jsonify(ok=False,
