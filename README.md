@@ -1,4 +1,4 @@
-# Podshelf
+# Podcast Library
 
 Lecteur web pour podcastothèque personnelle : Flask + SQLite, sans autre dépendance que Flask.
 
@@ -10,7 +10,8 @@ Lecteur web pour podcastothèque personnelle : Flask + SQLite, sans autre dépen
 - **Fiches** : page podcast avec progression globale, page épisode avec notes personnelles.
 - **Vues** : À la une (reprendre + derniers épisodes), En cours, Non lus, recherche plein texte.
 - **Admin** : connexion par mot de passe, import, archivage, suppression.
-- **Fichiers locaux / NAS** : réglez `PODCAST_AUDIO_ROOT` et le champ `episodes.local_path`, l'audio est servi avec support du seek (requêtes HTTP Range).
+- **Fichiers locaux / NAS** : réglez `PODCAST_AUDIO_ROOT` et le champ `episodes.local_path`, l'audio est servi avec support du seek (requêtes HTTP Range). Un badge 📁 / 🌐 indique la source de chaque épisode.
+- **Écoute hors ligne** : bouton « Télécharger pour hors ligne » sur chaque fiche épisode, ou téléchargement automatique des nouveaux épisodes podcast par podcast (colonne « Auto ⬇ » dans l'admin). Les fichiers sont stockés dans `PODCAST_AUDIO_ROOT/downloads/`.
 
 ## Installation
 

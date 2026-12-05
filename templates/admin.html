@@ -16,11 +16,16 @@
 </section>
 
 <table class="admin-table">
-  <tr><th>Podcast</th><th>Épisodes</th><th>Dernier import</th><th>Statut</th><th>Actions</th></tr>
+  <tr><th>Podcast</th><th>Épisodes</th><th>Auto ⬇</th><th>Dernier import</th><th>Statut</th><th>Actions</th></tr>
 {% for pod in podcasts %}
   <tr>
     <td><a href="{{ url_for('podcast', pod_id=pod.id) }}">{{ pod.title }}</a></td>
     <td>{{ pod.total }}</td>
+    <td>
+      <form method="post" action="{{ url_for('admin_auto_download', pod_id=pod.id) }}">
+        <button type="submit" class="{{ 'on' if pod.auto_download }}">{{ '✓ Oui' if pod.auto_download else 'Non' }}</button>
+      </form>
+    </td>
     <td class="muted">{{ pod.last_import[:10] or '—' }}</td>
     <td>{{ 'Archivé' if pod.status == 'archived' else 'Actif' }}</td>
     <td>
@@ -35,7 +40,7 @@
     </td>
   </tr>
 {% else %}
-  <tr><td colspan="5" class="muted">Aucun podcast encore importé.</td></tr>
+  <tr><td colspan="6" class="muted">Aucun podcast encore importé.</td></tr>
 {% endfor %}
 </table>
 {% endblock %}

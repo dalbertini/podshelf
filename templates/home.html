@@ -28,6 +28,7 @@
       <a class="ep-title" href="{{ url_for('episode', ep_id=ep.id) }}" onclick="event.stopPropagation()">{{ ep.title }}</a>
       <span class="muted">{{ ep.podcast_title }} · {{ ep.pub_date or '?' }}</span>
     </div>
+    <span class="src-badge {{ 'local' if ep.local_path else 'remote' }}" title="{{ 'Fichier local' if ep.local_path else 'Depuis le flux' }}">{{ '📁' if ep.local_path else '🌐' }}</span>
     <span class="muted ep-dur">{{ (ep.duration // 60) if ep.duration else '?' }} min</span>
     <span class="status-dot {{ ep.status }}" title="{{ {'unread':'Non lu','in_progress':'En cours','finished':'Lu'}[ep.status] }}"></span>
   </li>

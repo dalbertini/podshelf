@@ -1,4 +1,4 @@
-/* Podshelf — design fin et moderne */
+/* Podcast Library — design fin et moderne */
 :root {
   --bg: #fafafa; --panel: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
   --border: #e5e5e5; --accent: #e85d04; --accent-soft: rgba(232, 93, 4, .12);
@@ -166,3 +166,9 @@ select {
   main { padding: 20px 16px 120px; }
   .pl-meta { width: 120px; }
 }
+
+/* badge source : local vs flux */
+.src-badge { flex: none; font-size: 12px; color: var(--muted); }
+.src-badge.local { color: #3aa475; }
+/* bouton auto-download */
+button.on { color: #3aa475; border-color: #3aa47544; font-weight: 600; }

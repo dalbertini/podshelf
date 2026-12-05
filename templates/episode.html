@@ -13,7 +13,23 @@
       <option value="finished" {{ 'selected' if ep.status == 'finished' }}>Lu</option>
     </select>
   </div>
-  <p class="muted">{{ ep.pub_date }} · {{ (ep.duration // 60) if ep.duration else '?' }} min</p>
+  <p class="muted">
+    {{ ep.pub_date }} · {{ (ep.duration // 60) if ep.duration else '?' }} min ·
+    <span class="src-badge {{ 'local' if ep.local_path else 'remote' }}">{{ '📁 Fichier local' if ep.local_path else '🌐 Depuis le flux' }}</span>
+  </p>
+  <div class="ep-actions">
+    {% if ep.local_path %}
+      <form method="post" action="{{ url_for('admin_delete_file', ep_id=ep.id) }}">
+        <input type="hidden" name="back" value="{{ url_for('episode', ep_id=ep.id) }}">
+        <button type="submit" class="danger">Supprimer le fichier local</button>
+      </form>
+    {% elif ep.audio_url %}
+      <form method="post" action="{{ url_for('admin_download', ep_id=ep.id) }}">
+        <input type="hidden" name="back" value="{{ url_for('episode', ep_id=ep.id) }}">
+        <button type="submit">⬇ Télécharger pour hors ligne</button>
+      </form>
+    {% endif %}
+  </div>
   <section class="notes">
     <label for="notes">Mes notes</label>
     <textarea id="notes" rows="6" placeholder="Notes personnelles…">{{ ep.notes }}</textarea>

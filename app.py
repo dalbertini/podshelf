@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS podcasts (
     description TEXT DEFAULT '',
     image TEXT DEFAULT '',
     status TEXT DEFAULT 'active',           -- active | archived
-    last_import TEXT DEFAULT ''
+    last_import TEXT DEFAULT '',
+    auto_download INTEGER DEFAULT 0      -- 1 = telecharger les nouveaux episodes
 );
 CREATE TABLE IF NOT EXISTS episodes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,6 +75,10 @@ def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     with sqlite3.connect(DB_PATH) as conn:
         conn.executescript(SCHEMA)
+        try:  # migration des bases existantes
+            conn.execute("ALTER TABLE podcasts ADD COLUMN auto_download INTEGER DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass
 
 
 # ---------------------------------------------------------------- helpers
@@ -170,6 +175,7 @@ def import_feed(feed_url, add_podcast=False):
         )
 
     new_count = 0
+    new_ids = []
     for item in chan.findall("item"):
         guid = txt(item, "guid") or txt(item, "link") or txt(item, "title")
         if not guid:
@@ -181,7 +187,7 @@ def import_feed(feed_url, add_podcast=False):
         ).fetchone()
         if existing:
             continue
-        conn.execute(
+        cur = conn.execute(
             "INSERT INTO episodes (podcast_id, guid, title, description, audio_url,"
             " pub_date, duration) VALUES (?,?,?,?,?,?,?)",
             (pod_id, guid, txt(item, "title"),
@@ -190,9 +196,65 @@ def import_feed(feed_url, add_podcast=False):
              parse_duration(itunes(item, "duration"))),
         )
         new_count += 1
+        new_ids.append(cur.lastrowid)
     conn.execute("UPDATE podcasts SET last_import=? WHERE id=?", (now_iso(), pod_id))
     conn.commit()
+
+    # auto-telechargement des nouveaux episodes (hors transaction)
+    pod_row = conn.execute("SELECT auto_download FROM podcasts WHERE id=?",
+                           (pod_id,)).fetchone()
+    if pod_row and pod_row["auto_download"]:
+        for eid in new_ids:
+            try:
+                download_episode(eid)
+            except Exception:
+                pass  # meilleur effort : l'episode reste disponible en flux
     return pod_id, new_count
+
+
+def safe_name(s):
+    import unicodedata
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    keep = "-_.() abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    return "".join(c for c in s if c in keep).strip()[:80] or "sans-titre"
+
+
+def download_episode(ep_id):
+    """Recupere le MP3 depuis l'URL du flux et le stocke hors ligne.
+    Retourne (ok, message)."""
+    if not LOCAL_AUDIO_ROOT:
+        return False, "PODCAST_AUDIO_ROOT n'est pas configure."
+    conn = db()
+    ep = conn.execute(
+        "SELECT e.*, p.title AS podcast_title FROM episodes e"
+        " JOIN podcasts p ON p.id = e.podcast_id WHERE e.id=?", (ep_id,)).fetchone()
+    if ep is None:
+        return False, "Episode inconnu."
+    if not ep["audio_url"]:
+        return False, "Cet episode n'a pas d'URL audio."
+    folder = os.path.join(LOCAL_AUDIO_ROOT, "downloads", safe_name(ep["podcast_title"]))
+    os.makedirs(folder, exist_ok=True)
+    fname = safe_name(ep["title"]) + ".mp3"
+    full = os.path.join(folder, fname)
+    data = fetch_feed(ep["audio_url"])
+    with open(full, "wb") as f:
+        f.write(data)
+    rel = os.path.relpath(full, LOCAL_AUDIO_ROOT)
+    conn.execute("UPDATE episodes SET local_path=? WHERE id=?", (rel, ep_id))
+    conn.commit()
+    return True, f"Fichier telecharge ({len(data) // 1024} Ko)."
+
+
+def delete_local_file(ep_id):
+    conn = db()
+    ep = conn.execute("SELECT local_path FROM episodes WHERE id=?", (ep_id,)).fetchone()
+    if ep is None or not ep["local_path"] or not LOCAL_AUDIO_ROOT:
+        return
+    full = os.path.join(LOCAL_AUDIO_ROOT, ep["local_path"])
+    if os.path.isfile(full):
+        os.remove(full)
+    conn.execute("UPDATE episodes SET local_path='' WHERE id=?", (ep_id,))
+    conn.commit()
 
 
 def require_admin(fn):
@@ -364,6 +426,37 @@ def admin_podcast_action(pod_id):
     elif action == "delete":
         conn.execute("DELETE FROM podcasts WHERE id=?", (pod_id,))
     conn.commit()
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/download/<int:ep_id>", methods=["POST"])
+@require_admin
+def admin_download(ep_id):
+    try:
+        ok, msg = download_episode(ep_id)
+        flash(msg if ok else "Echec : " + msg)
+    except Exception as exc:  # noqa: BLE001
+        flash(f"Echec du telechargement : {exc}")
+    return redirect(request.form.get("back") or url_for("admin"))
+
+
+@app.route("/admin/delete-file/<int:ep_id>", methods=["POST"])
+@require_admin
+def admin_delete_file(ep_id):
+    delete_local_file(ep_id)
+    flash("Fichier local supprime.")
+    return redirect(request.form.get("back") or url_for("admin"))
+
+
+@app.route("/admin/auto-download/<int:pod_id>", methods=["POST"])
+@require_admin
+def admin_auto_download(pod_id):
+    conn = db()
+    conn.execute(
+        "UPDATE podcasts SET auto_download = 1 - auto_download WHERE id=?",
+        (pod_id,))
+    conn.commit()
+    flash("Telechargement automatique mis a jour.")
     return redirect(url_for("admin"))
 
 
