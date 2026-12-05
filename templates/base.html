@@ -44,9 +44,11 @@
     <div id="pl-podcast" class="muted"></div>
   </div>
   <div class="pl-controls">
+    <button id="pl-prev" title="Épisode précédent">⏮</button>
     <button id="pl-back" title="-30 s">«</button>
     <button id="pl-play" class="pl-play" title="Lecture / pause">▶</button>
     <button id="pl-fwd" title="+30 s">»</button>
+    <button id="pl-next" title="Épisode suivant">⏭</button>
   </div>
   <div class="pl-seek">
     <span id="pl-cur">0:00</span>
@@ -69,6 +71,6 @@
 
 <audio id="audio" preload="none"></audio>
 <script>window.EPISODE_URL = "{{ url_for('home') }}";</script>
-<script src="{{ url_for('static', filename='js/player.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='js/player.js') }}?v=5"></script>
 </body>
 </html>

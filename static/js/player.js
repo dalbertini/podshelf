@@ -57,6 +57,29 @@ elPlay.addEventListener("click", () => {
 });
 document.getElementById("pl-back").addEventListener("click", () => audio.currentTime -= 30);
 document.getElementById("pl-fwd").addEventListener("click", () => audio.currentTime += 30);
+document.getElementById("pl-prev").addEventListener("click", () => skipTo("prev"));
+document.getElementById("pl-next").addEventListener("click", () => skipTo("next"));
+
+async function skipTo(dir) {
+  if (!currentEp) return;
+  // "Suivant" : la file d'ecoute a la priorite (meme comportement que l'enchainement auto)
+  if (dir === "next") {
+    try {
+      const res = await (await fetch("/api/queue/consume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: currentEp }),
+      })).json();
+      if (res.next_id) { playEpisode(res.next_id); return; }
+    } catch {}
+  }
+  // sinon : voisin du meme podcast (precedent / suivant par date)
+  try {
+    const res = await (await fetch(`/api/neighbor/${currentEp}/${dir}`)).json();
+    if (res.ok && res.id) playEpisode(res.id);
+  } catch {}
+}
+
 document.getElementById("pl-close").addEventListener("click", () => {
   saveProgress(); audio.pause(); player.hidden = true;
 });

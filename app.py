@@ -454,6 +454,31 @@ def api_queue_consume():
     return jsonify(ok=True, next_id=nxt["id"] if nxt else None)
 
 
+@app.route("/api/neighbor/<int:ep_id>/<dir>")
+def api_neighbor(ep_id, dir):
+    """Episode precedent ('prev') ou suivant ('next') du meme podcast,
+    par date de publication (les plus anciens d'abord dans l'ordre d'ecoute)."""
+    if dir not in ("prev", "next"):
+        abort(400)
+    conn = db()
+    ep = conn.execute(
+        "SELECT podcast_id, pub_date FROM episodes WHERE id=?", (ep_id,)).fetchone()
+    if ep is None:
+        return jsonify(ok=False), 404
+    if not ep["pub_date"]:
+        return jsonify(ok=True, id=None)  # episode sans date : pas de voisin
+    if dir == "next":
+        op, order = ">", "ASC"
+    else:
+        op, order = "<", "DESC"
+    row = conn.execute(
+        f"SELECT id FROM episodes WHERE podcast_id=? AND pub_date {op} ?"
+        f" AND pub_date != ''"
+        f" ORDER BY pub_date {order}, id {order} LIMIT 1",
+        (ep["podcast_id"], ep["pub_date"])).fetchone()
+    return jsonify(ok=True, id=row["id"] if row else None)
+
+
 # ---------------------------------------------------------------- stats
 @app.route("/statistiques")
 def stats():
