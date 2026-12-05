@@ -1,7 +1,7 @@
+"""
 Podshelf - lecteur web podcast, Flask + SQLite.
-Podcast Library — lecteur web + fiches, Flask + SQLite.
-Dépendances : Flask uniquement (pip install flask).
-Démarrage : python app.py  → http://127.0.0.1:5000
+Dependances : Flask uniquement (pip install flask).
+Demarrage : python app.py  -> http://127.0.0.1:5000
 """
 import os
 import sqlite3
