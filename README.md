@@ -22,10 +22,24 @@ Podshelf est un lecteur web pour votre bibliothèque de podcasts : import RSS, s
 - **Barre flottante persistante** : visible en permanence au-dessus du contenu, fond translucide avec flou, elle ne quitte jamais l'écran.
 - **Navigation sans interruption** : cliquez partout dans le site, la lecture continue. Seul le contenu central change.
 - **Reprise exacte** : la position est sauvegardée automatiquement ; un épisode interrompu reprend là où vous l'aviez laissé, sur n'importe quel épisode, à 10 secondes près.
-- **Contrôles confort** : seek, -30 s / +30 s, vitesse 1× à 2×.
+- **Contrôles confort** : seek, -30 s / +30 s, vitesse 1× à 2×, épisode **⏮ précédent / ⏭ suivant**.
+- **Minuteur de sommeil** 🌙 : 20, 30 ou 60 minutes, décompte visible sur le bouton, pause automatique à l'échéance, un clic pour annuler.
+
+### 🎟️ File d'écoute
+
+- **Mise de côté** : bouton ➕ sur chaque épisode, partout dans l'interface.
+- **File ordonnée** : page dédiée dans le menu avec compteur en direct, réordonnancement et retrait libres.
+- **Enchaînement automatique** : un épisode terminé quitte la file et le suivant démarre tout seul. Le bouton ⏭ privilégie la file avant de passer à l'épisode suivant du podcast.
+
+### 📊 Statistiques
+
+- Temps d'écoute cumulé et du mois, épisodes terminés ou en cours, podcasts actifs et archivés.
+- **Top écoute** : vos 5 podcasts les plus écoutés, avec heures et progression.
+- Hors ligne : nombre d'épisodes stockés et place disque utilisée.
 
 ### ⬇️ Hors ligne & fichiers locaux
 - **Téléchargement à la demande** : bouton « Télécharger pour hors ligne » sur chaque fiche épisode.
+- **Téléchargement en masse** : sur la fiche d'un podcast, cochez les épisodes (« Tout sélectionner » disponible) et lancez tout en une fois, avec progression en direct.
 - **Téléchargement automatique** : par podcast, chaque nouvel épisode importé est stocké localement.
 - **Distinction visuelle** : badge 📁 (fichier local) ou 🌐 (flux distant) sur chaque épisode.
 - **NAS** : les fichiers audio résident dans un dossier de votre choix (chemin local, UNC `\\NAS\...` ou lecteur SMB mappé), servis avec support HTTP Range pour le seek.
