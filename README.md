@@ -40,3 +40,17 @@ ADMIN_PASSWORD='votre-mot-de-passe' python app.py
 Fonctionne tel quel sur un PC, un NAS (Docker/Python) ou un petit VPS.
 En production, préférez `waitress-serve --port=8000 app:app` ou gunicorn derrière un reverse proxy.
 La base SQLite et le dossier `static/` sont les seuls états : sauvegardez-les.
+
+## Docker (recommandé pour un NAS)
+
+```bash
+docker compose up -d --build
+```
+
+Le `docker-compose.yml` monte deux volumes :
+- `./data` → base SQLite (persiste entre les mises à jour)
+- `/volume1/media/podcasts` → tes fichiers audio (adapte le chemin : dossier du NAS en local, ou point de montage SMB)
+
+À adapter avant le premier lancement : `ADMIN_PASSWORD` et `SECRET_KEY` dans `docker-compose.yml`.
+
+Sur Windows en attendant le NAS : `- /z:/podcasts:/audio` (lecteur `Z:` mappé en SMB) ou directement un dossier local.

@@ -1,0 +1,20 @@
+services:
+  podshelf:
+    build: .
+    container_name: podshelf
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      # A ADAPTER : mot de passe admin et secret de session
+      ADMIN_PASSWORD: "changeme"
+      SECRET_KEY: "a-changer-avec-une-longue-chaine-aleatoire"
+      # Fuseau horaire pour les dates affichees
+      TZ: "Europe/Paris"
+    volumes:
+      # Base SQLite (persiste entre les mises a jour du conteneur)
+      - ./data:/data
+      # Tes fichiers audio : dossier du NAS ou lecteur SMB monte
+      # Exemple NAS Synology : /volume1/media/podcasts
+      # Exemple Windows      : /z:/podcasts  (lecteur Z: mappe)
+      - /volume1/media/podcasts:/audio
