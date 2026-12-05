@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="pod-header">
+  <img src="{{ podcast.image or url_for('static', filename='img/blank.svg') }}" alt="">
+  <div>
+    <h1>{{ podcast.title }}</h1>
+    {% if podcast.status == 'archived' %}<span class="badge">Archivé</span>{% endif %}
+    <p class="muted">{{ podcast.description[:300] }}</p>
+    <span class="muted">Dernier import : {{ podcast.last_import[:10] or 'jamais' }}</span>
+  </div>
+</header>
+<ul class="episode-list">
+{% for ep in episodes %}
+  <li onclick="playEpisode({{ ep.id }})">
+    <img class="thumb" src="{{ podcast.image or url_for('static', filename='img/blank.svg') }}" alt="">
+    <div class="ep-main">
+      <a class="ep-title" href="{{ url_for('episode', ep_id=ep.id) }}" onclick="event.stopPropagation()">{{ ep.title }}</a>
+      <span class="muted">{{ ep.pub_date or '?' }}</span>
+    </div>
+    <span class="muted ep-dur">{{ (ep.duration // 60) if ep.duration else '?' }} min</span>
+    <span class="status-dot {{ ep.status }}"></span>
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

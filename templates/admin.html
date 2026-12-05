@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Administration</h1>
+<p class="muted">Connecté · <a href="{{ url_for('admin_logout') }}">déconnexion</a></p>
+
+<section class="admin-box">
+  <h2>Importer un flux RSS</h2>
+  <form method="post" action="{{ url_for('admin_import') }}" class="stack">
+    <input type="url" name="feed_url" placeholder="https://exemple.fr/feed.xml" required>
+    <button class="primary" type="submit">Importer</button>
+  </form>
+  <form method="post" action="{{ url_for('admin_import') }}">
+    <input type="hidden" name="refresh_all" value="1">
+    <button type="submit">↻ Rafraîchir tous les flux</button>
+  </form>
+</section>
+
+<table class="admin-table">
+  <tr><th>Podcast</th><th>Épisodes</th><th>Dernier import</th><th>Statut</th><th>Actions</th></tr>
+{% for pod in podcasts %}
+  <tr>
+    <td><a href="{{ url_for('podcast', pod_id=pod.id) }}">{{ pod.title }}</a></td>
+    <td>{{ pod.total }}</td>
+    <td class="muted">{{ pod.last_import[:10] or '—' }}</td>
+    <td>{{ 'Archivé' if pod.status == 'archived' else 'Actif' }}</td>
+    <td>
+      <form method="post" action="{{ url_for('admin_podcast_action', pod_id=pod.id) }}" class="inline">
+      {% if pod.status == 'active' %}
+        <button name="action" value="archive">Archiver</button>
+      {% else %}
+        <button name="action" value="activate">Réactiver</button>
+      {% endif %}
+        <button name="action" value="delete" class="danger">Supprimer</button>
+      </form>
+    </td>
+  </tr>
+{% else %}
+  <tr><td colspan="5" class="muted">Aucun podcast encore importé.</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

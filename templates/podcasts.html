@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Podcasts</h1>
+<div class="view-toggle">
+  <button id="view-grid" class="active">▦</button>
+  <button id="view-list">☰</button>
+</div>
+<div class="cards" id="pod-grid">
+{% for pod in podcasts %}
+  <a class="card pod-card {{ 'archived' if pod.status == 'archived' }}" href="{{ url_for('podcast', pod_id=pod.id) }}">
+    <img src="{{ pod.image or url_for('static', filename='img/blank.svg') }}" alt="">
+    <div class="card-body">
+      <div class="card-title">{{ pod.title }}</div>
+      <div class="muted">{{ pod.finished or 0 }} / {{ pod.total or 0 }} épisodes lus</div>
+      {% if pod.total %}
+      <div class="progress-line"><span style="width: {{ (pod.finished or 0) / pod.total * 100 }}%"></span></div>
+      {% endif %}
+    </div>
+  </a>
+{% else %}
+  <p class="muted empty">Aucun podcast. <a href="{{ url_for('admin') }}">Importez un flux RSS</a>.</p>
+{% endfor %}
+</div>
+{% endblock %}

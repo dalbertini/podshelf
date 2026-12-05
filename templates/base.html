@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title or 'Podshelf' }} · Podshelf</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<aside class="sidebar">
+  <div class="logo">🎧 <span>Podshelf</span></div>
+  <nav>
+    <a href="{{ url_for('home') }}" class="{{ 'active' if title == 'À la une' }}">À la une</a>
+    <a href="{{ url_for('in_progress') }}" class="{{ 'active' if title == 'En cours' }}">En cours</a>
+    <a href="{{ url_for('unlistened') }}" class="{{ 'active' if title == 'Non lus' }}">Non lus</a>
+    <a href="{{ url_for('podcasts') }}" class="{{ 'active' if title == 'Podcasts' }}">Podcasts</a>
+    <form action="{{ url_for('search') }}" method="get" class="searchbox">
+      <input type="search" name="q" placeholder="Rechercher…" value="{{ q or '' }}">
+    </form>
+    <a href="{{ url_for('admin') }}" class="admin-link">⚙️ Admin</a>
+  </nav>
+</aside>
+
+<main>
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      <div class="flash">{{ messages[0] }}</div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="player" id="player" hidden>
+  <img id="pl-cover" src="" alt="">
+  <div class="pl-meta">
+    <div id="pl-title"></div>
+    <div id="pl-podcast" class="muted"></div>
+  </div>
+  <div class="pl-controls">
+    <button id="pl-back" title="-30 s">«</button>
+    <button id="pl-play" class="pl-play" title="Lecture / pause">▶</button>
+    <button id="pl-fwd" title="+30 s">»</button>
+  </div>
+  <div class="pl-seek">
+    <span id="pl-cur">0:00</span>
+    <input type="range" id="pl-bar" min="0" max="1000" value="0">
+    <span id="pl-dur">0:00</span>
+  </div>
+  <select id="pl-speed" title="Vitesse">
+    <option value="1">1×</option><option value="1.25">1.25×</option>
+    <option value="1.5">1.5×</option><option value="2">2×</option>
+  </select>
+  <button id="pl-close" title="Fermer">✕</button>
+</footer>
+
+<audio id="audio" preload="none"></audio>
+<script>window.EPISODE_URL = "{{ url_for('home') }}";</script>
+<script src="{{ url_for('static', filename='js/player.js') }}"></script>
+</body>
+</html>

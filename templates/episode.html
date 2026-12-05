@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<article class="episode-page">
+  <a class="muted" href="{{ url_for('podcast', pod_id=ep.podcast_id) }}">← {{ ep.podcast_title }}</a>
+  <h1>{{ ep.title }}</h1>
+  <div class="ep-actions">
+    <button class="primary" onclick="playEpisode({{ ep.id }})">
+      {% if ep.status == 'in_progress' %}Reprendre{% else %}▶ Écouter{% endif %}
+    </button>
+    <select id="mark-select" onchange="markEpisode({{ ep.id }}, this.value)">
+      <option value="unread" {{ 'selected' if ep.status == 'unread' }}>Non lu</option>
+      <option value="in_progress" {{ 'selected' if ep.status == 'in_progress' }}>En cours</option>
+      <option value="finished" {{ 'selected' if ep.status == 'finished' }}>Lu</option>
+    </select>
+  </div>
+  <p class="muted">{{ ep.pub_date }} · {{ (ep.duration // 60) if ep.duration else '?' }} min</p>
+  <section class="notes">
+    <label for="notes">Mes notes</label>
+    <textarea id="notes" rows="6" placeholder="Notes personnelles…">{{ ep.notes }}</textarea>
+    <button class="small" onclick="saveNotes({{ ep.id }})">Enregistrer</button>
+    <span id="notes-ok" class="muted" hidden>✓ Enregistré</span>
+  </section>
+  <section class="description">{{ ep.description }}</section>
+</article>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ title }}{% if q %} : « {{ q }} »{% endif %}</h1>
+
+{% if title == 'À la une' and resume %}
+<section class="resume">
+  <h2>Reprendre</h2>
+  <div class="cards">
+  {% for ep in resume %}
+    <div class="card" onclick="playEpisode({{ ep.id }})">
+      <img src="{{ ep.podcast_image or url_for('static', filename='img/blank.svg') }}" alt="">
+      <div class="card-body">
+        <div class="card-title">{{ ep.title }}</div>
+        <div class="muted">{{ ep.podcast_title }}</div>
+        <div class="progress-line"><span style="width: {{ (ep.position / ep.duration * 100) if ep.duration else 0 }}%"></span></div>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<ul class="episode-list">
+{% for ep in episodes or latest %}
+  <li onclick="playEpisode({{ ep.id }})">
+    <img class="thumb" src="{{ ep.podcast_image or url_for('static', filename='img/blank.svg') }}" alt="">
+    <div class="ep-main">
+      <a class="ep-title" href="{{ url_for('episode', ep_id=ep.id) }}" onclick="event.stopPropagation()">{{ ep.title }}</a>
+      <span class="muted">{{ ep.podcast_title }} · {{ ep.pub_date or '?' }}</span>
+    </div>
+    <span class="muted ep-dur">{{ (ep.duration // 60) if ep.duration else '?' }} min</span>
+    <span class="status-dot {{ ep.status }}" title="{{ {'unread':'Non lu','in_progress':'En cours','finished':'Lu'}[ep.status] }}"></span>
+  </li>
+{% else %}
+  <li class="muted empty">Aucun épisode ici pour l'instant. Importez un flux depuis l'admin.</li>
+{% endfor %}
+</ul>
+{% endblock %}

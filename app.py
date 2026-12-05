@@ -1,0 +1,444 @@
+Podshelf - lecteur web podcast, Flask + SQLite.
+Podcast Library — lecteur web + fiches, Flask + SQLite.
+Dépendances : Flask uniquement (pip install flask).
+Démarrage : python app.py  → http://127.0.0.1:5000
+"""
+import os
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from xml.etree import ElementTree as ET
+
+from flask import (
+    Flask, abort, flash, g, jsonify, redirect, render_template,
+    request, send_file, session, url_for,
+)
+
+DB_PATH = os.environ.get("PODCAST_DB", os.path.join(os.path.dirname(__file__), "data", "library.db"))
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "changeme")
+LOCAL_AUDIO_ROOT = os.environ.get("PODCAST_AUDIO_ROOT", "")  # ex: /mnt/nas/podcasts
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", uuid.uuid4().hex)
+
+
+# ---------------------------------------------------------------- database
+def db():
+    if "db" not in g:
+        g.db = sqlite3.connect(DB_PATH)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_exc):
+    conn = g.pop("db", None)
+    if conn is not None:
+        conn.close()
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS podcasts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    feed_url TEXT NOT NULL UNIQUE,
+    link TEXT DEFAULT '',
+    description TEXT DEFAULT '',
+    image TEXT DEFAULT '',
+    status TEXT DEFAULT 'active',           -- active | archived
+    last_import TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS episodes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    podcast_id INTEGER NOT NULL REFERENCES podcasts(id) ON DELETE CASCADE,
+    guid TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    audio_url TEXT DEFAULT '',
+    local_path TEXT DEFAULT '',
+    pub_date TEXT DEFAULT '',
+    duration INTEGER DEFAULT 0,             -- secondes
+    notes TEXT DEFAULT '',
+    position REAL DEFAULT 0,               -- position de lecture (s)
+    status TEXT DEFAULT 'unread',          -- unread | in_progress | finished
+    last_played TEXT DEFAULT '',
+    UNIQUE (podcast_id, guid)
+);
+CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_id);
+CREATE INDEX IF NOT EXISTS idx_episodes_status ON episodes(status);
+"""
+
+
+def init_db():
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.executescript(SCHEMA)
+
+
+# ---------------------------------------------------------------- helpers
+def now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def parse_duration(raw):
+    """iTunes:duration peut être '3600', '1:02:03' ou '02:03'."""
+    if not raw:
+        return 0
+    raw = raw.strip()
+    if ":" in raw:
+        parts = [int(p) for p in raw.split(":") if p.strip().isdigit()]
+        sec = 0
+        for p in parts:
+            sec = sec * 60 + p
+        return sec
+    try:
+        return int(float(raw))
+    except ValueError:
+        return 0
+
+
+def parse_date(raw):
+    """RSS : 'Wed, 04 Dec 2026 08:00:00 +0000' ou ISO -> ISO court."""
+    if not raw:
+        return ""
+    from email.utils import parsedate_to_datetime
+    try:
+        dt = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return raw
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")
+
+
+def fetch_feed(feed_url):
+    import urllib.request
+    req = urllib.request.Request(feed_url, headers={"User-Agent": "PodcastLibrary/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read()
+
+
+def import_feed(feed_url, add_podcast=False):
+    """Parse un flux RSS ; si add_podcast, crée le podcast s'il n'existe pas.
+    Retourne (podcast_id, nb_nouveaux)."""
+    data = fetch_feed(feed_url)
+    root = ET.fromstring(data)
+    chan = root.find("channel")
+    if chan is None:
+        raise ValueError("Ceci ne ressemble pas à un flux RSS (pas de <channel>).")
+
+    def txt(node, *path):
+        el = node.find("/".join(path))
+        return (el.text or "").strip() if el is not None and el.text else ""
+
+    def itunes(node, name):
+        for el in node.iter():
+            if el.tag.endswith("}" + name):
+                return (el.text or "").strip()
+        return ""
+
+    conn = db()
+    pod = conn.execute("SELECT * FROM podcasts WHERE feed_url = ?", (feed_url,)).fetchone()
+    if pod is None:
+        if not add_podcast:
+            raise ValueError("Podcast inconnu. Importez-le d'abord depuis l'admin.")
+        image = txt(chan, "image", "url")
+        if not image:
+            for el in chan.iter():
+                if el.tag.endswith("}image") and el.get("href"):
+                    image = el.get("href")
+                    break
+        cur = conn.execute(
+            "INSERT INTO podcasts (title, feed_url, link, description, image)"
+            " VALUES (?,?,?,?,?)",
+            (txt(chan, "title") or feed_url, feed_url, txt(chan, "link"),
+             txt(chan, "description"), image),
+        )
+        pod_id = cur.lastrowid
+    else:
+        pod_id = pod["id"]
+        conn.execute(
+            "UPDATE podcasts SET title=?, link=?, description=?, image=?, last_import=?"
+            " WHERE id=?",
+            (txt(chan, "title") or pod["title"], txt(chan, "link") or pod["link"],
+             txt(chan, "description") or pod["description"],
+             pod["image"], now_iso(), pod_id),
+        )
+
+    new_count = 0
+    for item in chan.findall("item"):
+        guid = txt(item, "guid") or txt(item, "link") or txt(item, "title")
+        if not guid:
+            continue
+        enclosure = item.find("enclosure")
+        audio_url = enclosure.get("url") if enclosure is not None else ""
+        existing = conn.execute(
+            "SELECT id FROM episodes WHERE podcast_id=? AND guid=?", (pod_id, guid)
+        ).fetchone()
+        if existing:
+            continue
+        conn.execute(
+            "INSERT INTO episodes (podcast_id, guid, title, description, audio_url,"
+            " pub_date, duration) VALUES (?,?,?,?,?,?,?)",
+            (pod_id, guid, txt(item, "title"),
+             txt(item, "description") or itunes(item, "summary"),
+             audio_url, parse_date(txt(item, "pubDate")),
+             parse_duration(itunes(item, "duration"))),
+        )
+        new_count += 1
+    conn.execute("UPDATE podcasts SET last_import=? WHERE id=?", (now_iso(), pod_id))
+    conn.commit()
+    return pod_id, new_count
+
+
+def require_admin(fn):
+    from functools import wraps
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not session.get("admin"):
+            flash("Connexion administrateur requise.")
+            return redirect(url_for("admin_login"))
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def base_query_stats():
+    return db().execute(
+        "SELECT COUNT(*) AS n FROM episodes WHERE status='finished'"
+    ).fetchone()["n"]
+
+
+# ---------------------------------------------------------------- pages
+@app.route("/")
+def home():
+    conn = db()
+    resume = conn.execute(
+        "SELECT e.*, p.title AS podcast_title, p.image AS podcast_image"
+        " FROM episodes e JOIN podcasts p ON p.id = e.podcast_id"
+        " WHERE e.status='in_progress' ORDER BY e.last_played DESC LIMIT 6"
+    ).fetchall()
+    latest = conn.execute(
+        "SELECT e.*, p.title AS podcast_title, p.image AS podcast_image"
+        " FROM episodes e JOIN podcasts p ON p.id = e.podcast_id"
+        " WHERE p.status='active' AND e.status != 'finished'"
+        " ORDER BY e.pub_date DESC, e.id DESC LIMIT 30"
+    ).fetchall()
+    return render_template("home.html", resume=resume, latest=latest,
+                           title="À la une")
+
+
+@app.route("/en-cours")
+def in_progress():
+    eps = db().execute(
+        "SELECT e.*, p.title AS podcast_title, p.image AS podcast_image"
+        " FROM episodes e JOIN podcasts p ON p.id = e.podcast_id"
+        " WHERE e.status='in_progress' ORDER BY e.last_played DESC LIMIT 200"
+    ).fetchall()
+    return render_template("list.html", episodes=eps, title="En cours")
+
+
+@app.route("/non-lus")
+def unlistened():
+    eps = db().execute(
+        "SELECT e.*, p.title AS podcast_title, p.image AS podcast_image"
+        " FROM episodes e JOIN podcasts p ON p.id = e.podcast_id"
+        " WHERE p.status='active' AND e.status='unread'"
+        " ORDER BY e.pub_date DESC, e.id DESC LIMIT 200"
+    ).fetchall()
+    return render_template("list.html", episodes=eps, title="Non lus")
+
+
+@app.route("/podcasts")
+def podcasts():
+    pods = db().execute(
+        "SELECT p.*,"
+        " COUNT(e.id) AS total,"
+        " SUM(CASE WHEN e.status='finished' THEN 1 ELSE 0 END) AS finished,"
+        " SUM(CASE WHEN e.status='in_progress' THEN 1 ELSE 0 END) AS current"
+        " FROM podcasts p LEFT JOIN episodes e ON e.podcast_id = p.id"
+        " GROUP BY p.id ORDER BY p.title COLLATE NOCASE"
+    ).fetchall()
+    return render_template("podcasts.html", podcasts=pods, title="Podcasts")
+
+
+@app.route("/podcast/<int:pod_id>")
+def podcast(pod_id):
+    conn = db()
+    pod = conn.execute("SELECT * FROM podcasts WHERE id=?", (pod_id,)).fetchone()
+    if pod is None:
+        abort(404)
+    eps = conn.execute(
+        "SELECT * FROM episodes WHERE podcast_id=? ORDER BY pub_date DESC, id DESC",
+        (pod_id,)).fetchall()
+    return render_template("podcast.html", podcast=pod, episodes=eps)
+
+
+@app.route("/episode/<int:ep_id>")
+def episode(ep_id):
+    ep = db().execute(
+        "SELECT e.*, p.title AS podcast_title, p.id AS podcast_id"
+        " FROM episodes e JOIN podcasts p ON p.id = e.podcast_id WHERE e.id=?",
+        (ep_id,)).fetchone()
+    if ep is None:
+        abort(404)
+    return render_template("episode.html", ep=ep)
+
+
+@app.route("/recherche")
+def search():
+    q = request.args.get("q", "").strip()
+    eps = []
+    if q:
+        eps = db().execute(
+            "SELECT e.*, p.title AS podcast_title, p.image AS podcast_image"
+            " FROM episodes e JOIN podcasts p ON p.id = e.podcast_id"
+            " WHERE (e.title LIKE ? OR p.title LIKE ? OR e.notes LIKE ?)"
+            " ORDER BY e.pub_date DESC LIMIT 300",
+            (f"%{q}%", f"%{q}%", f"%{q}%")).fetchall()
+    return render_template("list.html", episodes=eps, title="Recherche", q=q)
+
+
+# ---------------------------------------------------------------- admin
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if request.method == "POST":
+        if request.form.get("password") == ADMIN_PASSWORD:
+            session["admin"] = True
+            return redirect(url_for("admin"))
+        flash("Mot de passe incorrect.")
+    return render_template("login.html")
+
+
+@app.route("/admin/logout")
+def admin_logout():
+    session.pop("admin", None)
+    return redirect(url_for("home"))
+
+
+@app.route("/admin")
+@require_admin
+def admin():
+    pods = db().execute(
+        "SELECT p.*, COUNT(e.id) AS total FROM podcasts p"
+        " LEFT JOIN episodes e ON e.podcast_id = p.id"
+        " GROUP BY p.id ORDER BY p.title COLLATE NOCASE").fetchall()
+    return render_template("admin.html", podcasts=pods)
+
+
+@app.route("/admin/import", methods=["POST"])
+@require_admin
+def admin_import():
+    feed_url = request.form.get("feed_url", "").strip()
+    refresh_all = request.form.get("refresh_all") == "1"
+    try:
+        if refresh_all:
+            feeds = [r["feed_url"] for r in db().execute("SELECT feed_url FROM podcasts")]
+            total = 0
+            for f in feeds:
+                _, n = import_feed(f)
+                total += n
+            flash(f"Rafraîchissement terminé : {total} nouveaux épisodes.")
+        elif feed_url:
+            _, n = import_feed(feed_url, add_podcast=True)
+            flash(f"Import réussi : {n} nouveaux épisodes.")
+        else:
+            flash("Fournissez une URL de flux ou rafraîchissez tout.")
+    except Exception as exc:  # noqa: BLE001
+        flash(f"Erreur d'import : {exc}")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/podcast/<int:pod_id>", methods=["POST"])
+@require_admin
+def admin_podcast_action(pod_id):
+    action = request.form.get("action")
+    conn = db()
+    if action == "archive":
+        conn.execute("UPDATE podcasts SET status='archived' WHERE id=?", (pod_id,))
+    elif action == "activate":
+        conn.execute("UPDATE podcasts SET status='active' WHERE id=?", (pod_id,))
+    elif action == "delete":
+        conn.execute("DELETE FROM podcasts WHERE id=?", (pod_id,))
+    conn.commit()
+    return redirect(url_for("admin"))
+
+
+# ---------------------------------------------------------------- API
+@app.route("/episode-data/<int:ep_id>")
+def episode_data(ep_id):
+    ep = db().execute(
+        "SELECT e.id, e.title, e.position, e.duration, e.notes,"
+        " p.title AS podcast_title, p.image AS image"
+        " FROM episodes e JOIN podcasts p ON p.id = e.podcast_id WHERE e.id=?",
+        (ep_id,)).fetchone()
+    if ep is None:
+        abort(404)
+    return jsonify(dict(ep))
+
+
+@app.route("/api/progress", methods=["POST"])
+def api_progress():
+    data = request.get_json(force=True)
+    ep_id = int(data.get("id", 0))
+    position = float(data.get("position", 0))
+    duration = float(data.get("duration", 0) or 0)
+    conn = db()
+    ep = conn.execute("SELECT * FROM episodes WHERE id=?", (ep_id,)).fetchone()
+    if ep is None:
+        return jsonify({"error": "not found"}), 404
+    status = ep["status"]
+    if duration and position >= duration * 0.95:
+        status = "finished"
+    elif position > 30:
+        status = "in_progress"
+    conn.execute(
+        "UPDATE episodes SET position=?, status=?, last_played=?, duration=? WHERE id=?",
+        (position, status, now_iso(), duration or ep["duration"], ep_id))
+    conn.commit()
+    return jsonify({"status": status})
+
+
+@app.route("/api/mark", methods=["POST"])
+def api_mark():
+    data = request.get_json(force=True)
+    ep_id = int(data.get("id", 0))
+    status = data.get("status")
+    if status not in ("unread", "in_progress", "finished"):
+        return jsonify({"error": "bad status"}), 400
+    conn = db()
+    conn.execute("UPDATE episodes SET status=? WHERE id=?", (status, ep_id))
+    conn.commit()
+    return jsonify({"status": status})
+
+
+@app.route("/api/notes/<int:ep_id>", methods=["POST"])
+def api_notes(ep_id):
+    notes = request.get_json(force=True).get("notes", "")
+    conn = db()
+    conn.execute("UPDATE episodes SET notes=? WHERE id=?", (notes, ep_id))
+    conn.commit()
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------- audio
+@app.route("/audio/<int:ep_id>")
+def audio(ep_id):
+    ep = db().execute("SELECT * FROM episodes WHERE id=?", (ep_id,)).fetchone()
+    if ep is None:
+        abort(404)
+    if ep["local_path"] and LOCAL_AUDIO_ROOT:
+        full = os.path.join(LOCAL_AUDIO_ROOT, ep["local_path"])
+        if os.path.isfile(full):
+            return send_file(full, conditional=True)  # support Range (seek)
+    if ep["audio_url"]:
+        return redirect(ep["audio_url"])
+    abort(404)
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(host="0.0.0.0", port=5000, debug=False)
