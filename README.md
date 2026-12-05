@@ -35,7 +35,13 @@ Podshelf est un lecteur web pour votre bibliothèque de podcasts : import RSS, s
 
 ## 🖼️ Aperçu
 
-*(Capture d'écran à venir prochainement.)*
+![Podshelf, fiche podcast en thème sombre](docs/screenshots/home.png)
+
+*Podshelf suit automatiquement le thème du système. Ci-dessous : la fiche d'un épisode avec ses notes personnelles, et le lecteur flottant qui poursuit la lecture pendant la navigation.*
+
+| Fiche épisode (notes personnelles) | Lecteur flottant |
+|---|---|
+| ![Fiche épisode](docs/screenshots/episode.png) | ![Lecteur](docs/screenshots/player.png) |
 
 ## 🚀 Démarrage rapide
 
