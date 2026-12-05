@@ -366,6 +366,47 @@ def search():
     return render_template("list.html", episodes=eps, title="Recherche", q=q)
 
 
+# ---------------------------------------------------------------- stats
+@app.route("/statistiques")
+def stats():
+    conn = db()
+    total_s = conn.execute(
+        "SELECT COALESCE(SUM(position),0) AS s FROM episodes").fetchone()["s"]
+    month_prefix = now_iso()[:7]
+    month_s = conn.execute(
+        "SELECT COALESCE(SUM(position),0) AS s FROM episodes"
+        " WHERE last_played LIKE ?", (month_prefix + "%",)).fetchone()["s"]
+    counts = {r["status"]: r["n"] for r in
+               conn.execute("SELECT status, COUNT(*) AS n FROM episodes GROUP BY status")}
+    pods = conn.execute(
+        "SELECT COUNT(*) AS n FROM podcasts WHERE status='active'").fetchone()["n"]
+    archived = conn.execute(
+        "SELECT COUNT(*) AS n FROM podcasts WHERE status='archived'").fetchone()["n"]
+    top = conn.execute(
+        "SELECT p.title, p.image, COALESCE(SUM(e.position),0) AS s,"
+        " SUM(e.status='finished') AS fin, COUNT(e.id) AS tot"
+        " FROM podcasts p LEFT JOIN episodes e ON e.podcast_id = p.id"
+        " GROUP BY p.id ORDER BY s DESC LIMIT 5").fetchall()
+    offline = conn.execute(
+        "SELECT COUNT(*) AS n FROM episodes"
+        " WHERE local_path IS NOT NULL AND local_path != ''").fetchone()["n"]
+    total_mb = 0.0
+    if LOCAL_AUDIO_ROOT:
+        for r in conn.execute(
+                "SELECT local_path FROM episodes"
+                " WHERE local_path IS NOT NULL AND local_path != ''"):
+            try:
+                total_mb += os.path.getsize(os.path.join(LOCAL_AUDIO_ROOT, r["local_path"]))
+            except OSError:
+                pass
+        total_mb /= 1e6
+    top_max = max((r["s"] for r in top), default=0) or 1
+    return render_template(
+        "stats.html", total_s=total_s, month_s=month_s, counts=counts,
+        pods=pods, archived=archived, top=top, top_max=top_max,
+        offline=offline, total_mb=total_mb, title="Statistiques")
+
+
 # ---------------------------------------------------------------- admin
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():

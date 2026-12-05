@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Statistiques</h1>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-big">⏱️</div>
+    <div class="stat-value">{{ '%.1f'|format(total_s / 3600) }} h</div>
+    <div class="muted">temps d'écoute cumulé</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-big">📅</div>
+    <div class="stat-value">{{ '%.1f'|format(month_s / 3600) }} h</div>
+    <div class="muted">ce mois-ci</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-big">✅</div>
+    <div class="stat-value">{{ counts.get('finished', 0) }}</div>
+    <div class="muted">épisodes terminés</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-big">▶️</div>
+    <div class="stat-value">{{ counts.get('in_progress', 0) }}</div>
+    <div class="muted">épisodes en cours</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-big">🎧</div>
+    <div class="stat-value">{{ pods }}</div>
+    <div class="muted">podcasts actifs{% if archived %} ({{ archived }} archivés){% endif %}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-big">📁</div>
+    <div class="stat-value">{{ offline }}</div>
+    <div class="muted">épisodes hors ligne ({{ '%.1f'|format(total_mb / 1000) }} Go)</div>
+  </div>
+</div>
+
+<h2>Top écoute 🏆</h2>
+{% if top %}
+<ul class="stats-top">
+  {% for r in top %}
+  <li>
+    <img src="{{ r.image or url_for('static', filename='img/blank.svg') }}" alt="">
+    <div class="stats-top-main">
+      <div class="stats-top-title">{{ r.title }}</div>
+      <div class="progress-line"><span style="width: {{ (r.s / top_max * 100)|round(1) }}%"></span></div>
+    </div>
+    <span class="muted">{{ '%.1f'|format(r.s / 3600) }} h · {{ r.fin }}/{{ r.tot }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted empty">Écoutez un épisode pour voir vos statistiques apparaître ici.</p>
+{% endif %}
+{% endblock %}

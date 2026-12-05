@@ -14,11 +14,17 @@
     <a href="{{ url_for('in_progress') }}" class="{{ 'active' if title == 'En cours' }}">En cours</a>
     <a href="{{ url_for('unlistened') }}" class="{{ 'active' if title == 'Non lus' }}">Non lus</a>
     <a href="{{ url_for('podcasts') }}" class="{{ 'active' if title == 'Podcasts' }}">Podcasts</a>
+    <a href="{{ url_for('stats') }}" class="{{ 'active' if title == 'Statistiques' }}">Statistiques</a>
     <form action="{{ url_for('search') }}" method="get" class="searchbox">
       <input type="search" name="q" placeholder="Rechercher…" value="{{ q or '' }}">
     </form>
     <a href="{{ url_for('admin') }}" class="admin-link">⚙️ Admin</a>
   </nav>
+  <div class="sidebar-footer">
+    <div>David Albertini</div>
+    <a href="https://github.com/dalbertini/podshelf" target="_blank" rel="noopener">GitHub</a>
+    <div>Propulsé par <a href="https://mistral.ai" target="_blank" rel="noopener">Mistral</a></div>
+  </div>
 </aside>
 
 <main>
@@ -50,6 +56,13 @@
     <option value="1">1×</option><option value="1.25">1.25×</option>
     <option value="1.5">1.5×</option><option value="2">2×</option>
   </select>
+  <button id="pl-sleep" title="Minuteur de sommeil">🌙</button>
+  <div id="sleep-menu" hidden>
+    <button data-min="20">🌙 20 min</button>
+    <button data-min="30">🌙 30 min</button>
+    <button data-min="60">🌙 60 min</button>
+    <button data-min="0">✕ Annuler</button>
+  </div>
   <button id="pl-close" title="Fermer">✕</button>
 </footer>
 

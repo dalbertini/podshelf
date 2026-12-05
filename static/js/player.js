@@ -145,6 +145,72 @@ document.addEventListener("click", (e) => {
 window.addEventListener("popstate", () => navigate(location.pathname + location.search, false));
 
 /* ------------------------------------------------------------------ */
+/* Minuteur de sommeil (lecteur).                                       */
+/* ------------------------------------------------------------------ */
+let sleepEnd = 0;
+let sleepTimer = null;
+
+function sleepLabel() {
+  const btn = document.getElementById("pl-sleep");
+  if (!btn) return;
+  if (!sleepEnd) { btn.textContent = "🌙"; btn.title = "Minuteur de sommeil"; return; }
+  const min = Math.max(1, Math.ceil((sleepEnd - Date.now()) / 60000));
+  btn.textContent = "🌙 " + min;
+  btn.title = "Lecture coupée dans environ " + min + " min (clic pour annuler)";
+}
+
+function cancelSleep() {
+  clearInterval(sleepTimer);
+  sleepTimer = null;
+  sleepEnd = 0;
+  sleepLabel();
+}
+
+function tickSleep() {
+  if (!sleepEnd) return;
+  if (Date.now() >= sleepEnd) {
+    const a = document.getElementById("audio");
+    if (a) { try { a.pause(); } catch {} }
+    cancelSleep();
+    const btn = document.getElementById("pl-sleep");
+    if (btn) { btn.textContent = "😴"; setTimeout(sleepLabel, 3000); }
+    return;
+  }
+  sleepLabel();
+}
+
+function startSleep(min) {
+  cancelSleep();
+  sleepEnd = Date.now() + min * 60000;
+  sleepTimer = setInterval(tickSleep, 5000);
+  tickSleep();
+}
+
+document.addEventListener("click", (e) => {
+  // ouvrir / fermer le menu du minuteur
+  const btn = e.target.closest("#pl-sleep");
+  if (btn) {
+    const menu = document.getElementById("sleep-menu");
+    if (menu) {
+      if (sleepEnd) { cancelSleep(); menu.hidden = true; return; }  // clic = annuler
+      menu.hidden = !menu.hidden;
+    }
+    return;
+  }
+  if (!e.target.closest("#sleep-menu")) {
+    const menu = document.getElementById("sleep-menu");
+    if (menu) menu.hidden = true;
+    return;
+  }
+  const opt = e.target.closest("#sleep-menu button");
+  if (opt) {
+    const min = parseInt(opt.getAttribute("data-min"), 10);
+    document.getElementById("sleep-menu").hidden = true;
+    if (min) startSleep(min); else cancelSleep();
+  }
+});
+
+/* ------------------------------------------------------------------ */
 /* Telechargement hors ligne en masse (page Podcasts, admin).          */
 /* ------------------------------------------------------------------ */
 let bulkPollTimer = null;
