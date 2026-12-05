@@ -47,6 +47,8 @@ La base SQLite et le dossier `static/` sont les seuls états : sauvegardez-les.
 docker compose up -d --build
 ```
 
+Publié sur le port **8431** du NAS (le port 5000 est réservé par le DSM Synology). Interface : `http://IP-du-NAS:8431`.
+
 Le `docker-compose.yml` monte deux volumes :
 - `./data` → base SQLite (persiste entre les mises à jour)
 - `/volume1/media/podcasts` → tes fichiers audio (adapte le chemin : dossier du NAS en local, ou point de montage SMB)

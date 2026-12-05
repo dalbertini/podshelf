@@ -4,7 +4,7 @@ services:
     container_name: podshelf
     restart: unless-stopped
     ports:
-      - "5000:5000"
+      - "8431:5000"
     environment:
       # A ADAPTER : mot de passe admin et secret de session
       ADMIN_PASSWORD: "changeme"
