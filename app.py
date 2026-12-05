@@ -70,6 +70,12 @@ CREATE TABLE IF NOT EXISTS episodes (
 );
 CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_status ON episodes(status);
+CREATE TABLE IF NOT EXISTS queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id INTEGER NOT NULL UNIQUE REFERENCES episodes(id) ON DELETE CASCADE,
+    sort_key INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_queue_order ON queue(sort_key);
 """
 
 
@@ -276,6 +282,15 @@ def base_query_stats():
     ).fetchone()["n"]
 
 
+@app.context_processor
+def inject_queue_count():
+    try:
+        n = db().execute("SELECT COUNT(*) AS n FROM queue").fetchone()["n"]
+    except Exception:  # noqa: BLE001 - base pas encore migree
+        n = 0
+    return {"queue_count": n}
+
+
 # ---------------------------------------------------------------- pages
 @app.route("/")
 def home():
@@ -364,6 +379,79 @@ def search():
             " ORDER BY e.pub_date DESC LIMIT 300",
             (f"%{q}%", f"%{q}%", f"%{q}%")).fetchall()
     return render_template("list.html", episodes=eps, title="Recherche", q=q)
+
+
+# ---------------------------------------------------------------- file d'ecoute
+def _queue_items():
+    return db().execute(
+        "SELECT q.id AS qid, q.sort_key, e.id AS ep_id, e.title, e.duration,"
+        " e.pub_date, p.title AS podcast_title, p.image AS podcast_image"
+        " FROM queue q JOIN episodes e ON e.id = q.episode_id"
+        " JOIN podcasts p ON p.id = e.podcast_id"
+        " ORDER BY q.sort_key, q.id").fetchall()
+
+
+@app.route("/file")
+def queue_page():
+    return render_template("queue.html", items=_queue_items(), title="File")
+
+
+@app.route("/api/queue/add", methods=["POST"])
+def api_queue_add():
+    ep_id = int((request.get_json(silent=True) or {}).get("id", 0))
+    conn = db()
+    if not conn.execute("SELECT 1 FROM episodes WHERE id=?", (ep_id,)).fetchone():
+        return jsonify(ok=False, error="Episode inconnu."), 404
+    if conn.execute("SELECT 1 FROM queue WHERE episode_id=?", (ep_id,)).fetchone():
+        return jsonify(ok=True, already=True)
+    mx = conn.execute("SELECT COALESCE(MAX(sort_key),0) AS m FROM queue").fetchone()["m"]
+    conn.execute("INSERT INTO queue (episode_id, sort_key) VALUES (?, ?)", (ep_id, mx + 1))
+    conn.commit()
+    return jsonify(ok=True)
+
+
+@app.route("/api/queue/remove", methods=["POST"])
+def api_queue_remove():
+    ep_id = int((request.get_json(silent=True) or {}).get("id", 0))
+    conn = db()
+    conn.execute("DELETE FROM queue WHERE episode_id=?", (ep_id,))
+    conn.commit()
+    return jsonify(ok=True)
+
+
+@app.route("/api/queue/move", methods=["POST"])
+def api_queue_move():
+    data = request.get_json(silent=True) or {}
+    ep_id = int(data.get("id", 0))
+    up = data.get("dir") == "up"
+    conn = db()
+    items = conn.execute(
+        "SELECT episode_id, sort_key FROM queue ORDER BY sort_key, id").fetchall()
+    idx = next((i for i, r in enumerate(items) if r["episode_id"] == ep_id), None)
+    if idx is None:
+        return jsonify(ok=False), 404
+    j = idx - 1 if up else idx + 1
+    if 0 <= j < len(items):
+        a, b = items[idx]["sort_key"], items[j]["sort_key"]
+        conn.execute("UPDATE queue SET sort_key=? WHERE episode_id=?",
+                     (b, items[idx]["episode_id"]))
+        conn.execute("UPDATE queue SET sort_key=? WHERE episode_id=?",
+                     (a, items[j]["episode_id"]))
+        conn.commit()
+    return jsonify(ok=True)
+
+
+@app.route("/api/queue/consume", methods=["POST"])
+def api_queue_consume():
+    """Retire l'episode courant de la file (s'il y est) et renvoie le suivant."""
+    ep_id = int((request.get_json(silent=True) or {}).get("id", 0))
+    conn = db()
+    conn.execute("DELETE FROM queue WHERE episode_id=?", (ep_id,))
+    conn.commit()
+    nxt = conn.execute(
+        "SELECT e.id FROM queue q JOIN episodes e ON e.id = q.episode_id"
+        " ORDER BY q.sort_key, q.id LIMIT 1").fetchone()
+    return jsonify(ok=True, next_id=nxt["id"] if nxt else None)
 
 
 # ---------------------------------------------------------------- stats

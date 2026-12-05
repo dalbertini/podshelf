@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title or 'Podshelf' }} · Podshelf</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=3">
 </head>
 <body>
 <aside class="sidebar">
@@ -13,6 +13,7 @@
     <a href="{{ url_for('home') }}" class="{{ 'active' if title == 'À la une' }}">À la une</a>
     <a href="{{ url_for('in_progress') }}" class="{{ 'active' if title == 'En cours' }}">En cours</a>
     <a href="{{ url_for('unlistened') }}" class="{{ 'active' if title == 'Non lus' }}">Non lus</a>
+    <a href="{{ url_for('queue_page') }}" class="{{ 'active' if title == 'File' }}">File <span class="count-badge" id="queue-count" {{ 'hidden' if not queue_count }}>{{ queue_count or 0 }}</span></a>
     <a href="{{ url_for('podcasts') }}" class="{{ 'active' if title == 'Podcasts' }}">Podcasts</a>
     <a href="{{ url_for('stats') }}" class="{{ 'active' if title == 'Statistiques' }}">Statistiques</a>
     <form action="{{ url_for('search') }}" method="get" class="searchbox">
@@ -68,6 +69,6 @@
 
 <audio id="audio" preload="none"></audio>
 <script>window.EPISODE_URL = "{{ url_for('home') }}";</script>
-<script src="{{ url_for('static', filename='js/player.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='js/player.js') }}?v=4"></script>
 </body>
 </html>

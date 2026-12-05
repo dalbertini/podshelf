@@ -75,6 +75,15 @@ audio.addEventListener("timeupdate", () => {
 });
 audio.addEventListener("ended", () => {
   saveProgress(); elPlay.textContent = "▶";
+  // enchainement automatique de la file d'ecoute
+  if (!currentEp) return;
+  fetch("/api/queue/consume", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: currentEp }),
+  }).then(r => r.json()).then(res => {
+    if (res.next_id) playEpisode(res.next_id);
+  }).catch(() => {});
 });
 window.addEventListener("beforeunload", saveProgress);
 
@@ -99,6 +108,50 @@ function saveNotes(epId) {
     ok.hidden = false;
     setTimeout(() => (ok.hidden = true), 2000);
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* File d'ecoute (fonctions globales appelees inline par les boutons).  */
+/* ------------------------------------------------------------------ */
+function addToQueue(epId, btn) {
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = "…";
+  fetch("/api/queue/add", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: epId }),
+  }).then(r => r.json()).then(res => {
+    btn.textContent = res.already ? "✔ (déjà)" : "✓";
+    const c = document.getElementById("queue-count");
+    if (c && !res.already) {
+      c.textContent = parseInt(c.textContent || "0", 10) + 1;
+      c.hidden = false;
+    }
+    setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 1200);
+  }).catch(() => { btn.textContent = old; btn.disabled = false; });
+}
+
+function queueRemove(epId) {
+  fetch("/api/queue/remove", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: epId }),
+  }).then(() => {
+    const c = document.getElementById("queue-count");
+    if (c) {
+      const n = Math.max(0, parseInt(c.textContent || "0", 10) - 1);
+      c.textContent = n; c.hidden = n === 0;
+    }
+    navigate(location.pathname);
+  });
+}
+
+function queueMove(epId, dir) {
+  fetch("/api/queue/move", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: epId, dir: dir }),
+  }).then(() => navigate(location.pathname));
 }
 
 /* ------------------------------------------------------------------ */

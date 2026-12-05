@@ -247,3 +247,28 @@ button.on { color: #3aa475; border-color: #3aa47544; font-weight: 600; }
   padding: 8px 12px; text-align: left; cursor: pointer; font-size: .95em;
 }
 #sleep-menu button:hover { background: var(--accent-soft); color: var(--accent); }
+
+/* ------------------------------------------------ file d'ecoute */
+.count-badge {
+  display: inline-block; min-width: 20px; padding: 1px 6px; margin-left: 4px;
+  background: var(--accent-soft); color: var(--accent);
+  border-radius: 10px; font-size: .78em; font-weight: 700; text-align: center;
+}
+.count-badge[hidden] { display: none; }
+.queue-add {
+  border: 1px solid var(--border); background: none; color: var(--muted);
+  border-radius: 8px; padding: 4px 8px; cursor: pointer; font-size: .95em;
+  flex: 0 0 auto;
+}
+.queue-add:hover { border-color: var(--accent); color: var(--accent); }
+.queue-add:disabled { opacity: .7; cursor: default; }
+.queue-add.small-btn {
+  background: var(--panel); color: var(--text);
+  padding: 8px 14px; font-weight: 600;
+}
+.queue-ctrl { display: flex; gap: 4px; flex: 0 0 auto; }
+.queue-ctrl button {
+  border: 1px solid var(--border); background: none; color: var(--muted);
+  border-radius: 6px; padding: 3px 8px; cursor: pointer; font-size: .85em;
+}
+.queue-ctrl button:hover { border-color: var(--accent); color: var(--accent); }

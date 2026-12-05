@@ -4,6 +4,7 @@
   <a class="muted" href="{{ url_for('podcast', pod_id=ep.podcast_id) }}">← {{ ep.podcast_title }}</a>
   <h1>{{ ep.title }}</h1>
   <div class="ep-actions">
+    <button class="queue-add small-btn" onclick="addToQueue({{ ep.id }}, this)" title="Ajouter à la file d'écoute">➕ File d'écoute</button>
     <button class="primary" onclick="playEpisode({{ ep.id }})">
       {% if ep.status == 'in_progress' %}Reprendre{% else %}▶ Écouter{% endif %}
     </button>

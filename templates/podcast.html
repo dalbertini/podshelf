@@ -27,6 +27,7 @@
       <a class="ep-title" href="{{ url_for('episode', ep_id=ep.id) }}" onclick="event.stopPropagation()">{{ ep.title }}</a>
       <span class="muted">{{ ep.pub_date or '?' }}</span>
     </div>
+    <button class="queue-add" onclick="event.stopPropagation(); addToQueue({{ ep.id }}, this)" title="Ajouter à la file d'écoute">➕</button>
     <span class="src-badge {{ 'local' if ep.local_path else 'remote' }}" title="{{ 'Fichier local' if ep.local_path else 'Depuis le flux' }}">{{ '📁' if ep.local_path else '🌐' }}</span>
     <span class="muted ep-dur">{{ (ep.duration // 60) if ep.duration else '?' }} min</span>
     <span class="status-dot {{ ep.status }}"></span>

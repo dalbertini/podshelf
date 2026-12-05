@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>File d'écoute</h1>
+<ul class="episode-list">
+{% for it in items %}
+  <li onclick="playEpisode({{ it.ep_id }})">
+    <img class="thumb" src="{{ it.podcast_image or url_for('static', filename='img/blank.svg') }}" alt="">
+    <div class="ep-main">
+      <a class="ep-title" href="{{ url_for('episode', ep_id=it.ep_id) }}" onclick="event.stopPropagation()">{{ it.title }}</a>
+      <span class="muted">{{ it.podcast_title }} · {{ it.pub_date or '?' }}</span>
+    </div>
+    <span class="muted ep-dur">{{ (it.duration // 60) if it.duration else '?' }} min</span>
+    <div class="queue-ctrl" onclick="event.stopPropagation()">
+      <button class="queue-move" onclick="queueMove({{ it.ep_id }}, 'up')" title="Monter">▲</button>
+      <button class="queue-move" onclick="queueMove({{ it.ep_id }}, 'down')" title="Descendre">▼</button>
+      <button class="queue-del" onclick="queueRemove({{ it.ep_id }})" title="Retirer de la file">✕</button>
+    </div>
+  </li>
+{% else %}
+  <li class="muted empty">La file est vide : ajoutez des épisodes avec le bouton ➕, ils s'enchaîneront automatiquement à la lecture.</li>
+{% endfor %}
+</ul>
+{% endblock %}
