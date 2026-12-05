@@ -39,6 +39,10 @@ Podshelf est un lecteur web pour votre bibliothèque de podcasts : import RSS, s
 
 *Podshelf suit automatiquement le thème du système : ici, la fiche d'un podcast avec la liste de ses épisodes, durées et statuts de lecture.*
 
+![Le lecteur flottant de Podshelf](docs/screenshots/player.png)
+
+*Le lecteur flottant : barre persistante au-dessus du contenu, navigation sans interruption, reprise exacte, ±30 s et vitesse réglable.*
+
 ## 🚀 Démarrage rapide
 
 ```bash
