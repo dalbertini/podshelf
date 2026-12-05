@@ -137,9 +137,12 @@ select {
 
 /* ---------- player ---------- */
 .player {
-  position: fixed; bottom: 0; left: 0; right: 0; height: var(--player-h);
-  background: var(--panel); border-top: 1px solid var(--border);
-  display: flex; align-items: center; gap: 14px; padding: 0 20px; z-index: 50;
+  position: fixed; bottom: 14px; left: 16px; right: 16px; height: var(--player-h);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .22);
+  display: flex; align-items: center; gap: 14px; padding: 0 20px; z-index: 90;
 }
 .player[hidden] { display: none; }
 .player img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
