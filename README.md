@@ -35,7 +35,7 @@ Podshelf est un lecteur web pour votre bibliothèque de podcasts : import RSS, s
 
 ## 🖼️ Aperçu
 
-![Podshelf, fiche podcast en thème sombre](docs/screenshots/home.png)
+![Podshelf, fiche podcast en thème sombre](https://github.com/dalbertini/podshelf/releases/download/v1.0.0/podshelf_interface.png)
 
 *Podshelf en mode sombre (suit automatiquement le thème du système) : fiche d'un podcast avec la liste de ses épisodes, durées et statuts de lecture.*
 
