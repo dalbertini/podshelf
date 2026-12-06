@@ -324,7 +324,12 @@ def import_scan_group(group, title):
     feed_url = "local://" + (group["folder_key"] or "_root")
     pod = conn.execute("SELECT id FROM podcasts WHERE feed_url=?",
                        (feed_url,)).fetchone()
+    pod_exists = pod is not None
     if pod is None:
+        # ne pas creer de podcast vide : si tout est deja lie ailleurs
+        # (ex. dossier downloads d'un flux RSS), on s'arrete la
+        if all(f["in_db"] for f in group["files"]):
+            return None, 0, 0, 0, len(group["files"])
         cur = conn.execute(
             "INSERT INTO podcasts (title, feed_url, description)"
             " VALUES (?,?,?)",
@@ -345,11 +350,16 @@ def import_scan_group(group, title):
                 os.path.join(LOCAL_AUDIO_ROOT, e["local_path"])):
             orphelins.setdefault(
                 os.path.basename(e["local_path"]).lower(), []).append(e)
-    added = updated = 0
+    added = updated = elsewhere = 0
     seen = set()
     for f in group["files"]:
         guid = "file:" + f["rel"]
         ep = by_lp.get(f["rel"].lower())
+        if ep is None and f["in_db"]:
+            # fichier deja lie a un AUTRE podcast (ex. dossier downloads d'un
+            # flux RSS) : jamais de doublon inter-podcasts, on ignore
+            elsewhere += 1
+            continue
         if ep is None:  # re-liage : orphelin du même nom de fichier
             ep = next((c for c in orphelins.get(
                 os.path.basename(f["rel"]).lower(), [])
@@ -379,7 +389,7 @@ def import_scan_group(group, title):
     conn.execute("UPDATE podcasts SET last_import=? WHERE id=?",
                  (now_iso(), pod_id))
     conn.commit()
-    return pod_id, added, updated, gone
+    return pod_id, added, updated, gone, elsewhere
 
 
 def download_episode(ep_id):
@@ -782,7 +792,7 @@ def admin_scan_import():
         flash("PODCAST_AUDIO_ROOT n'est pas configuré.")
         return redirect(url_for("admin"))
     groups = {g["folder_key"]: g for g in (scan_audio_root() or [])}
-    added = updated = gone = 0
+    added = updated = gone = elsewhere = 0
     pods_done = []
     last_pod_id = None
     for key in request.form.getlist("folders"):
@@ -790,15 +800,21 @@ def admin_scan_import():
         if group is None:
             continue
         title = (request.form.get("title_" + key) or "").strip() or group["folder"]
-        pod_id, a, u, g = import_scan_group(group, title)
+        pod_id, a, u, g, o = import_scan_group(group, title)
+        if pod_id is None:  # rien a importer (fichiers lies ailleurs)
+            elsewhere += o
+            continue
         added += a
         updated += u
         gone += g
+        elsewhere += o
         pods_done.append(title)
         last_pod_id = pod_id
     if pods_done:
         msg = (f"Scan importé : {added} épisode(s) ajouté(s),"
                f" {updated} mis à jour(s), {len(pods_done)} podcast(s) concerné(s).")
+        if elsewhere:
+            msg += f" {elsewhere} fichier(s) déjà lié(s) à un autre podcast, ignoré(s)."
         if gone:
             msg += f" ⚠️ {gone} fichier(s) introuvable(s) (badge sur l'épisode)."
         flash(msg)

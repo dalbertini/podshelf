@@ -15,11 +15,11 @@
   <section class="admin-box">
     <h2>
       <label>
-        <input type="checkbox" name="folders" value="{{ g.folder_key }}" {{ 'checked' if g.new_count or g.dup_count }}>
+        <input type="checkbox" name="folders" value="{{ g.folder_key }}" {{ 'checked' if g.new_count }}>
         {{ g.folder }}
       </label>
     </h2>
-    <p class="muted">{{ g.new_count }} nouveau(x) · {{ g.dup_count }} déjà en base · chemin : <code>{{ g.folder_key or '(racine)' }}</code></p>
+    <p class="muted">{{ g.new_count }} nouveau(x) · {{ g.dup_count }} déjà en base{% if g.dup_count and not g.new_count %} (souvent le dossier « downloads » d'un flux RSS importé — à laisser décoché){% endif %} · chemin : <code>{{ g.folder_key or '(racine)' }}</code></p>
     <input type="text" name="title_{{ g.folder_key }}" value="{{ g.folder }}"
            placeholder="Nom du podcast pour ce dossier">
     <table class="admin-table">
