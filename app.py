@@ -86,8 +86,13 @@ def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     with sqlite3.connect(DB_PATH) as conn:
         conn.executescript(SCHEMA)
-        try:  # migration des bases existantes
+        # migrations des bases existantes : une par try (la 1re echoue si deja
+        # migree, elle ne doit pas masquer les suivantes)
+        try:
             conn.execute("ALTER TABLE podcasts ADD COLUMN auto_download INTEGER DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass
+        try:
             conn.execute("ALTER TABLE episodes ADD COLUMN missing INTEGER DEFAULT 0")
         except sqlite3.OperationalError:
             pass
