@@ -20,7 +20,7 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "changeme")
 LOCAL_AUDIO_ROOT = os.environ.get("PODCAST_AUDIO_ROOT", "")  # ex: /mnt/nas/podcasts
 
 app = Flask(__name__)
-PODSHELF_VERSION = "1.3.0"
+PODSHELF_VERSION = "1.4.0"
 app.secret_key = os.environ.get("SECRET_KEY", uuid.uuid4().hex)
 
 
@@ -226,6 +226,99 @@ def safe_name(s):
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
     keep = "-_.() abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     return "".join(c for c in s if c in keep).strip()[:80] or "sans-titre"
+
+
+# ------------------------------------------------ scanner de dossiers
+AUDIO_EXTS = {".mp3", ".m4a", ".ogg", ".opus"}
+
+
+def scan_audio_root():
+    """Parcourt PODCAST_AUDIO_ROOT : 1 sous-dossier de premier niveau = 1 podcast.
+    Les fichiers poses directement a la racine forment un groupe a part.
+    Chaque fichier : {name, rel, size, mtime, in_db}. Retourne None si non configure."""
+    if not LOCAL_AUDIO_ROOT:
+        return None
+    groups = {}
+    for dirpath, dirnames, filenames in os.walk(LOCAL_AUDIO_ROOT):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        rel_dir = os.path.relpath(dirpath, LOCAL_AUDIO_ROOT)
+        for fn in filenames:
+            if os.path.splitext(fn)[1].lower() not in AUDIO_EXTS:
+                continue
+            full = os.path.join(dirpath, fn)
+            rel = os.path.normpath(os.path.relpath(full, LOCAL_AUDIO_ROOT))
+            top = "" if rel_dir == "." else rel_dir.split(os.sep)[0]
+            groups.setdefault(top, []).append({
+                "name": os.path.splitext(fn)[0],
+                "rel": rel,
+                "size": os.path.getsize(full),
+                "mtime": os.path.getmtime(full),
+                "in_db": False,
+            })
+    known = {r["local_path"] for r in db().execute(
+        "SELECT local_path FROM episodes WHERE local_path IS NOT NULL"
+        " AND local_path != ''")}
+    out = []
+    for folder in sorted(groups, key=str.casefold):
+        files = sorted(groups[folder], key=lambda f: f["name"].casefold())
+        for f in files:
+            f["in_db"] = f["rel"] in known
+            try:
+                f["date"] = datetime.fromtimestamp(
+                    f["mtime"], tz=timezone.utc).strftime("%Y-%m-%d")
+            except (OSError, ValueError):  # noqa: BLE001 - meilleur effort
+                f["date"] = ""
+        out.append({
+            "folder_key": folder,
+            "folder": folder or "Fichiers importés",
+            "files": files,
+            "new_count": sum(1 for f in files if not f["in_db"]),
+            "dup_count": sum(1 for f in files if f["in_db"]),
+        })
+    return out
+
+
+def import_scan_group(group, title):
+    """Importe les fichiers d'un groupe scanne dans le podcast 'title'
+    (feed_url local://<dossier>). Doublons (local_path ou guid) ignores.
+    Retourne (podcast_id, nb_ajoutes, nb_ignores)."""
+    conn = db()
+    feed_url = "local://" + (group["folder_key"] or "_root")
+    pod = conn.execute("SELECT id FROM podcasts WHERE feed_url=?",
+                       (feed_url,)).fetchone()
+    if pod is None:
+        cur = conn.execute(
+            "INSERT INTO podcasts (title, feed_url, description)"
+            " VALUES (?,?,?)",
+            (title, feed_url, "Dossier local importé via le scanner (sans flux RSS)."))
+        pod_id = cur.lastrowid
+    else:
+        pod_id = pod["id"]
+        conn.execute("UPDATE podcasts SET title=?, last_import=? WHERE id=?",
+                     (title, now_iso(), pod_id))
+    added = skipped = 0
+    for f in group["files"]:
+        guid = "file:" + f["rel"]
+        already = conn.execute(
+            "SELECT 1 FROM episodes WHERE podcast_id=? AND guid=?",
+            (pod_id, guid)).fetchone()
+        if already or f["in_db"]:
+            skipped += 1
+            continue
+        try:
+            dt = datetime.fromtimestamp(f["mtime"], tz=timezone.utc)
+        except (OSError, ValueError):  # noqa: BLE001 - meilleur effort
+            dt = datetime.now(timezone.utc)
+        conn.execute(
+            "INSERT INTO episodes (podcast_id, guid, title, audio_url,"
+            " local_path, pub_date, duration) VALUES (?,?,?,?,?,?,0)",
+            (pod_id, guid, f["name"], "", f["rel"],
+             dt.strftime("%Y-%m-%d %H:%M")))
+        added += 1
+    conn.execute("UPDATE podcasts SET last_import=? WHERE id=?",
+                 (now_iso(), pod_id))
+    conn.commit()
+    return pod_id, added, skipped
 
 
 def download_episode(ep_id):
@@ -573,6 +666,49 @@ def admin_import():
             flash("Fournissez une URL de flux ou rafraîchissez tout.")
     except Exception as exc:  # noqa: BLE001
         flash(f"Erreur d'import : {exc}")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/scan")
+@require_admin
+def admin_scan():
+    """Apercu du scan : 1 sous-dossier = 1 podcast, doublons signales."""
+    if not LOCAL_AUDIO_ROOT:
+        flash("PODCAST_AUDIO_ROOT n'est pas configuré : le scan est impossible."
+              " Lancez l'application avec cette variable d'environnement.")
+        return redirect(url_for("admin"))
+    groups = scan_audio_root() or []
+    total_new = sum(g["new_count"] for g in groups)
+    return render_template("scan.html", groups=groups,
+                           root=LOCAL_AUDIO_ROOT, total_new=total_new,
+                           title="Scanner un dossier")
+
+
+@app.route("/admin/scan/import", methods=["POST"])
+@require_admin
+def admin_scan_import():
+    if not LOCAL_AUDIO_ROOT:
+        flash("PODCAST_AUDIO_ROOT n'est pas configuré.")
+        return redirect(url_for("admin"))
+    groups = {g["folder_key"]: g for g in (scan_audio_root() or [])}
+    added = skipped = 0
+    pods_done = []
+    last_pod_id = None
+    for key in request.form.getlist("folders"):
+        group = groups.get(key)
+        if group is None:
+            continue
+        title = (request.form.get("title_" + key) or "").strip() or group["folder"]
+        pod_id, a, s = import_scan_group(group, title)
+        added += a
+        skipped += s
+        pods_done.append(title)
+        last_pod_id = pod_id
+    if pods_done:
+        flash(f"Scan importé : {added} épisode(s) ajouté(s),"
+              f" {skipped} déjà en base, {len(pods_done)} podcast(s) concerné(s).")
+        return redirect(url_for("podcast", pod_id=last_pod_id))
+    flash("Aucun dossier sélectionné.")
     return redirect(url_for("admin"))
 
 

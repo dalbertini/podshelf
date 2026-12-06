@@ -15,6 +15,13 @@
   </form>
 </section>
 
+<section class="admin-box">
+  <h2>Importer des fichiers locaux (sans flux RSS)</h2>
+  <p class="muted">Scanner le dossier configuré (<code>PODCAST_AUDIO_ROOT</code>) :
+  chaque sous-dossier devient un podcast, aucun téléchargement nécessaire.</p>
+  <a href="{{ url_for('admin_scan') }}"><button>📂 Scanner le dossier</button></a>
+</section>
+
 <table class="admin-table">
   <tr><th>Podcast</th><th>Épisodes</th><th>Auto ⬇</th><th>Dernier import</th><th>Statut</th><th>Actions</th></tr>
 {% for pod in podcasts %}
