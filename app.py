@@ -1,6 +1,7 @@
 """
 Podshelf - lecteur web podcast, Flask + SQLite.
-Dependances : Flask uniquement (pip install flask).
+Dependances : Flask (pip install flask). Optionnel : mutagen
+(pip install mutagen) pour lire les durées à l'import du scanner de dossiers.
 Demarrage : python app.py  -> http://127.0.0.1:5000
 """
 import os
@@ -67,6 +68,7 @@ CREATE TABLE IF NOT EXISTS episodes (
     position REAL DEFAULT 0,               -- position de lecture (s)
     status TEXT DEFAULT 'unread',          -- unread | in_progress | finished
     last_played TEXT DEFAULT '',
+    missing INTEGER DEFAULT 0,             -- fichier local introuvable (deplace/supprime)
     UNIQUE (podcast_id, guid)
 );
 CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_id);
@@ -86,6 +88,7 @@ def init_db():
         conn.executescript(SCHEMA)
         try:  # migration des bases existantes
             conn.execute("ALTER TABLE podcasts ADD COLUMN auto_download INTEGER DEFAULT 0")
+            conn.execute("ALTER TABLE episodes ADD COLUMN missing INTEGER DEFAULT 0")
         except sqlite3.OperationalError:
             pass
 
@@ -232,56 +235,86 @@ def safe_name(s):
 AUDIO_EXTS = {".mp3", ".m4a", ".ogg", ".opus"}
 
 
+def read_duration(path):
+    """Durée en secondes via mutagen si installé (sinon 0 : remplie à l'écoute).
+    « pip install mutagen » est recommandé pour des durées exactes à l'import."""
+    try:
+        from mutagen import File as MutagenFile
+    except ImportError:
+        return 0
+    try:
+        m = MutagenFile(path)
+        if m is not None and m.info is not None:
+            return int(getattr(m.info, "length", 0) or 0)
+    except Exception:  # noqa: BLE001 - fichier illisible : durée 0
+        pass
+    return 0
+
+
 def scan_audio_root():
-    """Parcourt PODCAST_AUDIO_ROOT : 1 sous-dossier de premier niveau = 1 podcast.
-    Les fichiers poses directement a la racine forment un groupe a part.
-    Chaque fichier : {name, rel, size, mtime, in_db}. Retourne None si non configure."""
+    """Parcourt PODCAST_AUDIO_ROOT avec la règle du dossier-feuille :
+    TOUT dossier contenant directement des fichiers audio devient un podcast,
+    quelle que soit sa profondeur ; les dossiers parents ne servent qu'à ranger.
+    Rapprochement insensible à la casse (« noir » vs « Noir » = même fichier).
+    Retourne None si non configuré."""
     if not LOCAL_AUDIO_ROOT:
         return None
-    groups = {}
+    groups = []
     for dirpath, dirnames, filenames in os.walk(LOCAL_AUDIO_ROOT):
         dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-        rel_dir = os.path.relpath(dirpath, LOCAL_AUDIO_ROOT)
-        for fn in filenames:
-            if os.path.splitext(fn)[1].lower() not in AUDIO_EXTS:
-                continue
+        audio = [fn for fn in filenames
+                 if os.path.splitext(fn)[1].lower() in AUDIO_EXTS]
+        if not audio:
+            continue
+        rel_dir = os.path.normpath(os.path.relpath(dirpath, LOCAL_AUDIO_ROOT))
+        folder_key = "" if rel_dir == "." else rel_dir
+        folder = ("Fichiers importés (racine)" if rel_dir == "."
+                  else os.path.basename(dirpath))
+        files = []
+        for fn in sorted(audio, key=str.casefold):
             full = os.path.join(dirpath, fn)
             rel = os.path.normpath(os.path.relpath(full, LOCAL_AUDIO_ROOT))
-            top = "" if rel_dir == "." else rel_dir.split(os.sep)[0]
-            groups.setdefault(top, []).append({
+            try:
+                mtime = os.path.getmtime(full)
+                pub = datetime.fromtimestamp(
+                    mtime, tz=timezone.utc).strftime("%Y-%m-%d %H:%M")
+            except (OSError, ValueError):  # noqa: BLE001 - meilleur effort
+                mtime = 0.0
+                pub = ""
+            files.append({
                 "name": os.path.splitext(fn)[0],
                 "rel": rel,
                 "size": os.path.getsize(full),
-                "mtime": os.path.getmtime(full),
+                "mtime": mtime,
+                "pub": pub,
+                "date": (pub or "")[:10],
+                "duration": read_duration(full),
                 "in_db": False,
             })
-    known = {r["local_path"] for r in db().execute(
-        "SELECT local_path FROM episodes WHERE local_path IS NOT NULL"
-        " AND local_path != ''")}
-    out = []
-    for folder in sorted(groups, key=str.casefold):
-        files = sorted(groups[folder], key=lambda f: f["name"].casefold())
-        for f in files:
-            f["in_db"] = f["rel"] in known
-            try:
-                f["date"] = datetime.fromtimestamp(
-                    f["mtime"], tz=timezone.utc).strftime("%Y-%m-%d")
-            except (OSError, ValueError):  # noqa: BLE001 - meilleur effort
-                f["date"] = ""
-        out.append({
-            "folder_key": folder,
-            "folder": folder or "Fichiers importés",
-            "files": files,
-            "new_count": sum(1 for f in files if not f["in_db"]),
-            "dup_count": sum(1 for f in files if f["in_db"]),
-        })
-    return out
+        groups.append({"folder_key": folder_key, "folder": folder,
+                       "files": files})
+    known = {r["lp"] for r in db().execute(
+        "SELECT LOWER(local_path) AS lp FROM episodes"
+        " WHERE local_path IS NOT NULL AND local_path != ''")}
+    for g in groups:
+        for f in g["files"]:
+            f["in_db"] = f["rel"].lower() in known
+        g["new_count"] = sum(1 for f in g["files"] if not f["in_db"])
+        g["dup_count"] = len(g["files"]) - g["new_count"]
+    groups.sort(key=lambda g: g["folder"].casefold())
+    return groups
 
 
 def import_scan_group(group, title):
-    """Importe les fichiers d'un groupe scanne dans le podcast 'title'
-    (feed_url local://<dossier>). Doublons (local_path ou guid) ignores.
-    Retourne (podcast_id, nb_ajoutes, nb_ignores)."""
+    """Importe ou met à jour les fichiers d'un dossier scanné dans le podcast
+    'title' (feed_url local://<dossier>, réutilisé au re-scan).
+    - rapprochement insensible à la casse : renommer un fichier met à jour
+      l'épisode existant au lieu de le dupliquer ;
+    - re-liage par nom de fichier : un fichier déplacé retrouve son épisode
+      (durée, position et notes conservées) ;
+    - les épisodes dont le fichier a disparu reçoivent missing=1 (badge
+      « Introuvable »), jamais supprimés automatiquement.
+    Retourne (podcast_id, ajoutes, mis_a_jour, introuvables)."""
     conn = db()
     feed_url = "local://" + (group["folder_key"] or "_root")
     pod = conn.execute("SELECT id FROM podcasts WHERE feed_url=?",
@@ -290,35 +323,58 @@ def import_scan_group(group, title):
         cur = conn.execute(
             "INSERT INTO podcasts (title, feed_url, description)"
             " VALUES (?,?,?)",
-            (title, feed_url, "Dossier local importé via le scanner (sans flux RSS)."))
+            (title, feed_url,
+             "Dossier local importé via le scanner (sans flux RSS)."))
         pod_id = cur.lastrowid
     else:
         pod_id = pod["id"]
         conn.execute("UPDATE podcasts SET title=?, last_import=? WHERE id=?",
                      (title, now_iso(), pod_id))
-    added = skipped = 0
+    eps = conn.execute(
+        "SELECT id, guid, title, local_path, duration FROM episodes"
+        " WHERE podcast_id=?", (pod_id,)).fetchall()
+    by_lp = {(e["local_path"] or "").lower(): e for e in eps}
+    orphelins = {}
+    for e in eps:
+        if e["local_path"] and not os.path.isfile(
+                os.path.join(LOCAL_AUDIO_ROOT, e["local_path"])):
+            orphelins.setdefault(
+                os.path.basename(e["local_path"]).lower(), []).append(e)
+    added = updated = 0
+    seen = set()
     for f in group["files"]:
         guid = "file:" + f["rel"]
-        already = conn.execute(
-            "SELECT 1 FROM episodes WHERE podcast_id=? AND guid=?",
-            (pod_id, guid)).fetchone()
-        if already or f["in_db"]:
-            skipped += 1
+        ep = by_lp.get(f["rel"].lower())
+        if ep is None:  # re-liage : orphelin du même nom de fichier
+            ep = next((c for c in orphelins.get(
+                os.path.basename(f["rel"]).lower(), [])
+                if c["id"] not in seen), None)
+        if ep is not None:
+            conn.execute(
+                "UPDATE episodes SET guid=?, local_path=?, missing=0,"
+                " duration=COALESCE(NULLIF(?,0), duration) WHERE id=?",
+                (guid, f["rel"], f["duration"], ep["id"]))
+            seen.add(ep["id"])
+            updated += 1
             continue
-        try:
-            dt = datetime.fromtimestamp(f["mtime"], tz=timezone.utc)
-        except (OSError, ValueError):  # noqa: BLE001 - meilleur effort
-            dt = datetime.now(timezone.utc)
         conn.execute(
             "INSERT INTO episodes (podcast_id, guid, title, audio_url,"
-            " local_path, pub_date, duration) VALUES (?,?,?,?,?,?,0)",
-            (pod_id, guid, f["name"], "", f["rel"],
-             dt.strftime("%Y-%m-%d %H:%M")))
+            " local_path, pub_date, duration, missing)"
+            " VALUES (?,?,?,?,?,?,?,0)",
+            (pod_id, guid, f["name"], "", f["rel"], f["pub"], f["duration"]))
         added += 1
+    gone = 0
+    for e in eps:
+        if e["id"] in seen:
+            continue
+        if e["local_path"] and not os.path.isfile(
+                os.path.join(LOCAL_AUDIO_ROOT, e["local_path"])):
+            conn.execute("UPDATE episodes SET missing=1 WHERE id=?", (e["id"],))
+            gone += 1
     conn.execute("UPDATE podcasts SET last_import=? WHERE id=?",
                  (now_iso(), pod_id))
     conn.commit()
-    return pod_id, added, skipped
+    return pod_id, added, updated, gone
 
 
 def download_episode(ep_id):
@@ -703,8 +759,14 @@ def admin_scan():
         return redirect(url_for("admin"))
     groups = scan_audio_root() or []
     total_new = sum(g["new_count"] for g in groups)
+    try:
+        import mutagen  # noqa: F401 - présent seulement pour l'information
+        has_mutagen = True
+    except ImportError:
+        has_mutagen = False
     return render_template("scan.html", groups=groups,
                            root=LOCAL_AUDIO_ROOT, total_new=total_new,
+                           has_mutagen=has_mutagen,
                            title="Scanner un dossier")
 
 
@@ -715,7 +777,7 @@ def admin_scan_import():
         flash("PODCAST_AUDIO_ROOT n'est pas configuré.")
         return redirect(url_for("admin"))
     groups = {g["folder_key"]: g for g in (scan_audio_root() or [])}
-    added = skipped = 0
+    added = updated = gone = 0
     pods_done = []
     last_pod_id = None
     for key in request.form.getlist("folders"):
@@ -723,14 +785,18 @@ def admin_scan_import():
         if group is None:
             continue
         title = (request.form.get("title_" + key) or "").strip() or group["folder"]
-        pod_id, a, s = import_scan_group(group, title)
+        pod_id, a, u, g = import_scan_group(group, title)
         added += a
-        skipped += s
+        updated += u
+        gone += g
         pods_done.append(title)
         last_pod_id = pod_id
     if pods_done:
-        flash(f"Scan importé : {added} épisode(s) ajouté(s),"
-              f" {skipped} déjà en base, {len(pods_done)} podcast(s) concerné(s).")
+        msg = (f"Scan importé : {added} épisode(s) ajouté(s),"
+               f" {updated} mis à jour(s), {len(pods_done)} podcast(s) concerné(s).")
+        if gone:
+            msg += f" ⚠️ {gone} fichier(s) introuvable(s) (badge sur l'épisode)."
+        flash(msg)
         return redirect(url_for("podcast", pod_id=last_pod_id))
     flash("Aucun dossier sélectionné.")
     return redirect(url_for("admin"))

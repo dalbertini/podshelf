@@ -29,6 +29,7 @@
     </div>
     <button class="queue-add" onclick="event.stopPropagation(); addToQueue({{ ep.id }}, this)" title="Ajouter à la file d'écoute">➕</button>
     <span class="src-badge {{ 'local' if ep.local_path else 'remote' }}" title="{{ 'Fichier local' if ep.local_path else 'Depuis le flux' }}">{{ '📁' if ep.local_path else '🌐' }}</span>
+    {% if ep.missing %}<span class="badge" title="Fichier local introuvable sur le disque (déplacé ou supprimé) — re-scanner le dossier">⚠️ Introuvable</span>{% endif %}
     <span class="muted ep-dur">{{ (ep.duration // 60) if ep.duration else '?' }} min</span>
     <span class="status-dot {{ ep.status }}"></span>
   </li>

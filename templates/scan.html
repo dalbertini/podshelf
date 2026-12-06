@@ -2,30 +2,32 @@
 {% block content %}
 <h1>Scanner un dossier</h1>
 <p class="muted">
-  Racine scannée : <code>{{ root }}</code> · règle : 1 sous-dossier = 1 podcast ·
-  formats : mp3, m4a, ogg, opus · {{ total_new }} fichier(s) nouveau(x) au total.
+  Racine scannée : <code>{{ root }}</code> · règle : tout dossier contenant directement des fichiers audio devient un podcast
+  (les dossiers parents ne servent qu'à ranger) · formats : mp3, m4a, ogg, opus · {{ total_new }} fichier(s) nouveau(x) au total.
   <a href="{{ url_for('admin') }}">← retour admin</a>
 </p>
+{% if not has_mutagen %}
+<p class="flash">Astuce : installez <code>mutagen</code> (<code>pip install mutagen</code>) pour lire les durées à l'import.</p>
+{% endif %}
 
 <form method="post" action="{{ url_for('admin_scan_import') }}">
 {% for g in groups %}
   <section class="admin-box">
     <h2>
       <label>
-        <input type="checkbox" name="folders" value="{{ g.folder_key }}" {{ 'checked' if g.new_count }}>
+        <input type="checkbox" name="folders" value="{{ g.folder_key }}" {{ 'checked' if g.new_count or g.dup_count }}>
         {{ g.folder }}
       </label>
     </h2>
-    <p class="muted">{{ g.new_count }} nouveau(x) · {{ g.dup_count }} déjà en base</p>
-    {% if g.new_count %}
+    <p class="muted">{{ g.new_count }} nouveau(x) · {{ g.dup_count }} déjà en base · chemin : <code>{{ g.folder_key or '(racine)' }}</code></p>
     <input type="text" name="title_{{ g.folder_key }}" value="{{ g.folder }}"
            placeholder="Nom du podcast pour ce dossier">
-    {% endif %}
     <table class="admin-table">
-      <tr><th>Fichier</th><th>Taille</th><th>Date</th><th>Statut</th></tr>
+      <tr><th>Fichier</th><th>Durée</th><th>Taille</th><th>Date</th><th>Statut</th></tr>
       {% for f in g.files %}
       <tr>
         <td>{{ f.name }}</td>
+        <td>{{ '%d min'|format(f.duration // 60) if f.duration else '—' }}</td>
         <td class="muted">{{ '%.1f'|format(f.size / 1e6) }} Mo</td>
         <td class="muted">{{ f.date or '—' }}</td>
         <td>{{ 'Déjà en base' if f.in_db else 'Nouveau' }}</td>
