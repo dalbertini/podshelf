@@ -646,20 +646,44 @@ def admin():
     return render_template("admin.html", podcasts=pods)
 
 
+def is_local_feed(url):
+    """Flux non rafraichissable : podcasts du scanner ou serveur local ephemere."""
+    if not url:
+        return True
+    if url.startswith("local://"):
+        return True
+    low = url.lower()
+    return low.startswith("http://localhost") or low.startswith("http://127.0.0.1")
+
+
 @app.route("/admin/import", methods=["POST"])
 @require_admin
 def admin_import():
     feed_url = request.form.get("feed_url", "").strip()
     refresh_all = request.form.get("refresh_all") == "1"
-    try:
-        if refresh_all:
-            feeds = [r["feed_url"] for r in db().execute("SELECT feed_url FROM podcasts")]
-            total = 0
-            for f in feeds:
+    if refresh_all:
+        feeds = [r["feed_url"] for r in db().execute("SELECT feed_url FROM podcasts")]
+        total = 0
+        local = 0
+        failed = 0
+        for f in feeds:
+            if is_local_feed(f):
+                local += 1
+                continue
+            try:
                 _, n = import_feed(f)
                 total += n
-            flash(f"Rafraîchissement terminé : {total} nouveaux épisodes.")
-        elif feed_url:
+            except Exception:  # noqa: BLE001 - un flux en panne ne bloque pas les autres
+                failed += 1
+        msg = f"Rafraîchissement terminé : {total} nouveaux épisodes."
+        if local:
+            msg += f" {local} flux local/aux ignoré(s)."
+        if failed:
+            msg += f" {failed} flux en échec (URL injoignable ou invalide)."
+        flash(msg)
+        return redirect(url_for("admin"))
+    try:
+        if feed_url:
             _, n = import_feed(feed_url, add_podcast=True)
             flash(f"Import réussi : {n} nouveaux épisodes.")
         else:
